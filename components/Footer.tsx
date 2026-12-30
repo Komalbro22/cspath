@@ -2,11 +2,40 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 import { BrandMark } from "./BrandMark";
 import { siteConfig } from "@/lib/siteConfig";
+import { createClient } from "@/lib/supabase/client";
+import { hasSupabaseEnv } from "@/lib/supabase/config";
 
 export function Footer() {
   const pathname = usePathname();
+  const [signedIn, setSignedIn] = useState(false);
+
+  useEffect(() => {
+    if (!hasSupabaseEnv()) return;
+    let active = true;
+    const supabase = createClient();
+
+    const sync = async () => {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (active) setSignedIn(Boolean(user));
+    };
+
+    sync();
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (active) setSignedIn(Boolean(session?.user));
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
 
   // Keep the /admin workspace clean without the public marketing footer.
   if (pathname === "/admin" || pathname.startsWith("/admin/")) {
@@ -57,10 +86,10 @@ export function Footer() {
               </li>
               <li>
                 <Link
-                  href="/login"
+                  href={signedIn ? "/dashboard" : "/login"}
                   className="text-ink hover:text-primary-text transition-colors"
                 >
-                  Sign in
+                  {signedIn ? "Dashboard" : "Sign in"}
                 </Link>
               </li>
             </ul>
