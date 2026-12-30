@@ -6,17 +6,63 @@ import { useEffect, useState } from "react";
 import { Menu, X } from "lucide-react";
 import { BrandMark } from "./BrandMark";
 import { ThemeToggle } from "./ThemeToggle";
+import { createClient } from "@/lib/supabase/client";
+import { hasSupabaseEnv } from "@/lib/supabase/config";
 
-const NAV_LINKS = [
-  { href: "/courses", label: "Courses" },
-  { href: "/about", label: "About" },
-  { href: "/login", label: "Sign in" },
-];
+interface NavAuthState {
+  signedIn: boolean;
+  isAdmin: boolean;
+}
 
 export function Navbar() {
   const pathname = usePathname();
   const [openPath, setOpenPath] = useState<string | null>(null);
+  const [auth, setAuth] = useState<NavAuthState>({
+    signedIn: false,
+    isAdmin: false,
+  });
+
   const open = openPath === pathname;
+
+  useEffect(() => {
+    if (!hasSupabaseEnv()) return;
+    let active = true;
+    const supabase = createClient();
+
+    const syncAuth = async () => {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (!active) return;
+      if (!user) {
+        setAuth({ signedIn: false, isAdmin: false });
+        return;
+      }
+
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      if (!active) return;
+      setAuth({ signedIn: true, isAdmin: profile?.role === "admin" });
+    };
+
+    syncAuth();
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(() => {
+      syncAuth();
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -26,6 +72,22 @@ export function Navbar() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open]);
+
+  // Hide the public marketing navbar inside the dedicated /admin workspace.
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) {
+    return null;
+  }
+
+  const navLinks = [
+    { href: "/courses", label: "Courses" },
+    { href: "/about", label: "About" },
+    ...(auth.signedIn
+      ? [
+          ...(auth.isAdmin ? [{ href: "/admin", label: "Admin" }] : []),
+          { href: "/dashboard", label: "Dashboard" },
+        ]
+      : [{ href: "/login", label: "Sign in" }]),
+  ];
 
   const isActive = (href: string) =>
     href === "/" ? pathname === "/" : pathname.startsWith(href);
@@ -45,11 +107,8 @@ export function Navbar() {
         </Link>
 
         {/* Desktop navigation */}
-        <nav
-          aria-label="Primary"
-          className="hidden md:flex items-center gap-2"
-        >
-          {NAV_LINKS.map((link) => (
+        <nav aria-label="Primary" className="hidden md:flex items-center gap-2">
+          {navLinks.map((link) => (
             <Link
               key={link.href}
               href={link.href}
@@ -66,10 +125,10 @@ export function Navbar() {
           <div className="mx-1.5 h-5 w-px bg-border" aria-hidden="true" />
           <ThemeToggle />
           <Link
-            href="/#calculator"
+            href={auth.signedIn ? "/dashboard" : "/#calculator"}
             className="ml-1 inline-flex h-10 items-center justify-center rounded-xl bg-primary px-4 text-sm font-semibold text-white transition-colors hover:bg-primary-hover"
           >
-            Try the calculator
+            {auth.signedIn ? "Open dashboard" : "Try the calculator"}
           </Link>
         </nav>
 
@@ -78,7 +137,9 @@ export function Navbar() {
           <ThemeToggle />
           <button
             type="button"
-            onClick={() => setOpenPath((prev) => (prev === pathname ? null : pathname))}
+            onClick={() =>
+              setOpenPath((prev) => (prev === pathname ? null : pathname))
+            }
             aria-expanded={open}
             aria-controls="mobile-nav"
             aria-label={open ? "Close navigation menu" : "Open navigation menu"}
@@ -101,7 +162,7 @@ export function Navbar() {
           className="md:hidden border-t border-border bg-surface px-4 py-4"
         >
           <div className="flex flex-col gap-1.5">
-            {NAV_LINKS.map((link) => (
+            {navLinks.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
@@ -116,10 +177,10 @@ export function Navbar() {
               </Link>
             ))}
             <Link
-              href="/#calculator"
+              href={auth.signedIn ? "/dashboard" : "/#calculator"}
               className="mt-2 inline-flex h-11 items-center justify-center rounded-xl bg-primary px-4 text-base font-semibold text-white transition-colors hover:bg-primary-hover"
             >
-              Try the calculator
+              {auth.signedIn ? "Open dashboard" : "Try the calculator"}
             </Link>
           </div>
         </nav>

@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BookOpen, CalendarDays, LayoutDashboard, LogOut } from "lucide-react";
+import { BrandMark } from "@/components/BrandMark";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 const LINKS = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard, exact: true },
@@ -17,12 +19,28 @@ export function AdminSidebar() {
     exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
 
   return (
-    <aside className="w-full shrink-0 border-b border-border bg-surface lg:w-56 lg:border-b-0 lg:border-r">
-      <div className="flex flex-row items-center justify-between gap-2 overflow-x-auto px-4 py-3 lg:flex-col lg:items-stretch lg:gap-6 lg:p-5">
-        <div className="flex flex-row items-center gap-1.5 lg:flex-col lg:items-stretch lg:gap-1">
-          <p className="hidden lg:block px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-            Admin Panel
-          </p>
+    <aside className="w-full shrink-0 border-b border-border bg-surface lg:w-60 lg:border-b-0 lg:border-r">
+      <div className="flex flex-col gap-3 px-4 py-3 lg:h-full lg:gap-6 lg:p-5">
+        {/* Brand row + theme toggle */}
+        <div className="flex items-center justify-between gap-2">
+          <Link
+            href="/admin"
+            className="inline-flex items-center gap-2 font-display text-base font-bold tracking-tight text-ink"
+          >
+            <BrandMark className="h-7 w-7 shrink-0" />
+            <span>CS Path</span>
+            <span className="rounded-md bg-primary-soft px-1.5 py-0.5 font-sans text-[10px] font-bold uppercase tracking-wider text-primary-text">
+              Admin
+            </span>
+          </Link>
+          <ThemeToggle />
+        </div>
+
+        {/* Navigation links */}
+        <nav
+          aria-label="Admin navigation"
+          className="flex flex-row items-center gap-1.5 overflow-x-auto lg:flex-col lg:items-stretch lg:gap-1"
+        >
           {LINKS.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.href, item.exact);
@@ -42,14 +60,21 @@ export function AdminSidebar() {
               </Link>
             );
           })}
-        </div>
+        </nav>
 
-        <div className="flex shrink-0 items-center gap-2 lg:flex-col lg:items-stretch lg:border-t lg:border-border lg:pt-4">
+        {/* Footer actions */}
+        <div className="flex items-center gap-2 lg:mt-auto lg:flex-col lg:items-stretch lg:border-t lg:border-border lg:pt-4">
           <Link
             href="/dashboard"
             className="inline-flex h-9 items-center justify-center rounded-xl border border-border bg-bg px-3 text-xs font-semibold text-ink hover:bg-surface-muted"
           >
-            Dashboard
+            Student dashboard
+          </Link>
+          <Link
+            href="/"
+            className="inline-flex h-9 items-center justify-center rounded-xl border border-border bg-bg px-3 text-xs font-semibold text-ink hover:bg-surface-muted"
+          >
+            View public site
           </Link>
           <form action="/auth/signout" method="post" className="lg:w-full">
             <button
@@ -57,7 +82,7 @@ export function AdminSidebar() {
               className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-border bg-surface-muted px-3 text-xs font-semibold text-ink hover:bg-border cursor-pointer"
             >
               <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Sign out</span>
+              <span>Sign out</span>
             </button>
           </form>
         </div>

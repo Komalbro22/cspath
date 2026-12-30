@@ -1,8 +1,18 @@
+"use client";
+
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { BrandMark } from "./BrandMark";
 import { siteConfig } from "@/lib/siteConfig";
 
 export function Footer() {
+  const pathname = usePathname();
+
+  // Keep the /admin workspace clean without the public marketing footer.
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) {
+    return null;
+  }
+
   return (
     <footer className="border-t border-border bg-surface">
       <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 md:py-16">

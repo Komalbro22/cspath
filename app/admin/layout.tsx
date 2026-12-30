@@ -25,7 +25,7 @@ export default async function AdminLayout({
   }
 
   return (
-    <div className="flex min-h-[calc(100vh-4rem)] flex-col bg-bg lg:flex-row">
+    <div className="flex min-h-screen flex-col bg-bg lg:flex-row">
       <AdminSidebar />
       <div className="flex-1 min-w-0 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         <div className="mx-auto max-w-6xl">{children}</div>
