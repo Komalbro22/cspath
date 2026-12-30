@@ -1,0 +1,367 @@
+import { notFound } from "next/navigation";
+import { ExternalLink } from "lucide-react";
+import { AdminActionForm } from "@/components/AdminActionForm";
+import {
+  Breadcrumbs,
+  ConfirmDeleteButton,
+  MoveOrderButton,
+  PublishSwitch,
+} from "@/components/admin/AdminPrimitives";
+import { LectureForm } from "@/components/admin/LectureForm";
+import {
+  createLectureAction,
+  createNoteAction,
+  deleteLectureAction,
+  deleteNoteAction,
+  swapOrderAction,
+  toggleChapterPublishedAction,
+  toggleLecturePublishedAction,
+  toggleNotePublishedAction,
+  updateLectureAction,
+  updateNoteAction,
+} from "@/lib/supabase/adminActions";
+import { createClient } from "@/lib/supabase/server";
+import { isUuid } from "@/lib/validation";
+
+export default async function AdminChapterContentPage({
+  params,
+}: {
+  params: Promise<{ chapterId: string }>;
+}) {
+  const { chapterId } = await params;
+  if (!isUuid(chapterId)) notFound();
+
+  const supabase = await createClient();
+  const { data: chapter } = await supabase
+    .from("chapters")
+    .select("*")
+    .eq("id", chapterId)
+    .maybeSingle();
+
+  if (!chapter) notFound();
+
+  const [{ data: paper }, { data: lectures }, { data: notes }] = await Promise.all([
+    supabase
+      .from("papers")
+      .select("id, course_id, code, title")
+      .eq("id", chapter.paper_id)
+      .maybeSingle(),
+    supabase
+      .from("lectures")
+      .select("*")
+      .eq("chapter_id", chapterId)
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("notes")
+      .select("*")
+      .eq("chapter_id", chapterId)
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: true }),
+  ]);
+
+  const { data: course } = paper
+    ? await supabase
+        .from("courses")
+        .select("id, short_name")
+        .eq("id", paper.course_id)
+        .maybeSingle()
+    : { data: null };
+
+  const lectureList = lectures ?? [];
+  const noteList = notes ?? [];
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-2">
+          <Breadcrumbs
+            items={[
+              { label: "Overview", href: "/admin" },
+              { label: "Courses", href: "/admin/courses" },
+              ...(course
+                ? [{ label: course.short_name, href: `/admin/courses/${course.id}` }]
+                : []),
+              ...(paper
+                ? [{ label: `Paper ${paper.code}`, href: `/admin/papers/${paper.id}` }]
+                : []),
+              { label: chapter.title },
+            ]}
+          />
+          <h1 className="text-3xl font-bold text-ink">{chapter.title}</h1>
+          <p className="text-sm text-ink-muted tabular-nums">
+            {Number(chapter.effort_hours)} effort hrs · {chapter.weightage}%
+            weightage — paste only permitted YouTube URLs and verified note
+            links.
+          </p>
+        </div>
+        <PublishSwitch
+          published={chapter.published}
+          label={`Publish status for ${chapter.title}`}
+          onToggle={async (val) => {
+            "use server";
+            return toggleChapterPublishedAction(chapter.id, chapter.paper_id, val);
+          }}
+        />
+      </div>
+
+      {/* Lectures */}
+      <section className="rounded-3xl border border-border bg-surface p-5 sm:p-6 space-y-5">
+        <h2 className="text-xl font-bold text-ink">YouTube lectures</h2>
+        <LectureForm
+          chapterId={chapter.id}
+          action={createLectureAction}
+          submitLabel="Add lecture"
+          resetOnSuccess
+        />
+
+        {lectureList.length === 0 ? (
+          <p className="rounded-2xl border border-dashed border-border bg-bg p-5 text-sm text-ink-muted">
+            No lectures added yet. Paste any permitted YouTube URL above to
+            preview and add it.
+          </p>
+        ) : (
+          <ul className="space-y-3">
+            {lectureList.map((lec, idx) => {
+              const prev = idx > 0 ? lectureList[idx - 1] : null;
+              const next = idx < lectureList.length - 1 ? lectureList[idx + 1] : null;
+              return (
+                <li
+                  key={lec.id}
+                  className="rounded-2xl border border-border bg-bg p-4 space-y-3"
+                >
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <img
+                        src={`https://img.youtube.com/vi/${lec.youtube_id}/mqdefault.jpg`}
+                        alt={lec.title}
+                        className="h-14 w-24 shrink-0 rounded-lg border border-border object-cover bg-surface-muted"
+                        loading="lazy"
+                      />
+                      <div className="space-y-0.5 min-w-0">
+                        <p className="text-sm font-bold text-ink truncate">
+                          {lec.title}
+                        </p>
+                        <p className="text-xs text-ink-muted truncate">
+                          ID: <code className="text-ink">{lec.youtube_id}</code>
+                          {lec.faculty ? ` · ${lec.faculty}` : ""}
+                          {lec.duration_minutes ? ` · ${lec.duration_minutes} min` : ""}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <PublishSwitch
+                        published={lec.published}
+                        label={`Toggle publish for ${lec.title}`}
+                        onToggle={async (val) => {
+                          "use server";
+                          return toggleLecturePublishedAction(lec.id, chapter.id, val);
+                        }}
+                      />
+                      <MoveOrderButton
+                        direction="up"
+                        disabled={!prev}
+                        label="Move lecture up"
+                        onMove={async () => {
+                          "use server";
+                          return swapOrderAction("lectures", lec.id, prev!.id, [
+                            `/admin/chapters/${chapter.id}`,
+                          ]);
+                        }}
+                      />
+                      <MoveOrderButton
+                        direction="down"
+                        disabled={!next}
+                        label="Move lecture down"
+                        onMove={async () => {
+                          "use server";
+                          return swapOrderAction("lectures", lec.id, next!.id, [
+                            `/admin/chapters/${chapter.id}`,
+                          ]);
+                        }}
+                      />
+                      <ConfirmDeleteButton
+                        itemName={lec.title}
+                        cascadeWarning="Removes this lecture link from the chapter. The YouTube video itself is unaffected."
+                        onConfirm={async () => {
+                          "use server";
+                          return deleteLectureAction(lec.id, chapter.id);
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <details className="rounded-xl border border-border bg-surface p-3">
+                    <summary className="cursor-pointer text-xs font-semibold text-ink-muted">
+                      Edit lecture
+                    </summary>
+                    <div className="pt-3">
+                      <LectureForm
+                        key={lec.updated_at}
+                        chapterId={chapter.id}
+                        existingLecture={lec}
+                        action={updateLectureAction}
+                        submitLabel="Save lecture"
+                      />
+                    </div>
+                  </details>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      {/* Notes */}
+      <section className="rounded-3xl border border-border bg-surface p-5 sm:p-6 space-y-5">
+        <h2 className="text-xl font-bold text-ink">Note links</h2>
+        <AdminActionForm
+          action={createNoteAction}
+          submitLabel="Add note link"
+          resetOnSuccess
+        >
+          <input type="hidden" name="chapter_id" value={chapter.id} />
+          <div className="grid gap-3 sm:grid-cols-3">
+            <input
+              name="title"
+              required
+              placeholder="Note title"
+              className="h-10 rounded-xl border border-border-strong bg-bg px-3 text-sm text-ink"
+            />
+            <input
+              name="source_url"
+              type="url"
+              required
+              placeholder="https://..."
+              className="h-10 rounded-xl border border-border-strong bg-bg px-3 text-sm text-ink"
+            />
+            <input
+              name="author"
+              placeholder="Author / source"
+              className="h-10 rounded-xl border border-border-strong bg-bg px-3 text-sm text-ink"
+            />
+          </div>
+          <label className="inline-flex items-center gap-2 text-sm text-ink">
+            <input type="checkbox" name="published" className="h-4 w-4 accent-primary" />
+            Publish immediately
+          </label>
+        </AdminActionForm>
+
+        {noteList.length === 0 ? (
+          <p className="rounded-2xl border border-dashed border-border bg-bg p-5 text-sm text-ink-muted">
+            No note links added yet. Add a link to official ICSI material or
+            owned/credited notes above.
+          </p>
+        ) : (
+          <ul className="space-y-3">
+            {noteList.map((note, idx) => {
+              const prev = idx > 0 ? noteList[idx - 1] : null;
+              const next = idx < noteList.length - 1 ? noteList[idx + 1] : null;
+              return (
+                <li
+                  key={note.id}
+                  className="rounded-2xl border border-border bg-bg p-4 space-y-3"
+                >
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="space-y-0.5 min-w-0">
+                      <a
+                        href={note.source_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-sm font-bold text-primary-text hover:underline"
+                      >
+                        {note.title}
+                        <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      </a>
+                      <p className="text-xs text-ink-muted truncate">
+                        {note.author ? `${note.author} · ` : ""}
+                        {note.source_url}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <PublishSwitch
+                        published={note.published}
+                        label={`Toggle publish for ${note.title}`}
+                        onToggle={async (val) => {
+                          "use server";
+                          return toggleNotePublishedAction(note.id, chapter.id, val);
+                        }}
+                      />
+                      <MoveOrderButton
+                        direction="up"
+                        disabled={!prev}
+                        label="Move note up"
+                        onMove={async () => {
+                          "use server";
+                          return swapOrderAction("notes", note.id, prev!.id, [
+                            `/admin/chapters/${chapter.id}`,
+                          ]);
+                        }}
+                      />
+                      <MoveOrderButton
+                        direction="down"
+                        disabled={!next}
+                        label="Move note down"
+                        onMove={async () => {
+                          "use server";
+                          return swapOrderAction("notes", note.id, next!.id, [
+                            `/admin/chapters/${chapter.id}`,
+                          ]);
+                        }}
+                      />
+                      <ConfirmDeleteButton
+                        itemName={note.title}
+                        cascadeWarning="Removes this note link from the chapter. The external URL is unaffected."
+                        onConfirm={async () => {
+                          "use server";
+                          return deleteNoteAction(note.id, chapter.id);
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <details className="rounded-xl border border-border bg-surface p-3">
+                    <summary className="cursor-pointer text-xs font-semibold text-ink-muted">
+                      Edit note link
+                    </summary>
+                    <div className="pt-3">
+                      <AdminActionForm
+                        key={note.updated_at}
+                        action={updateNoteAction}
+                        submitLabel="Save note"
+                      >
+                        <input type="hidden" name="id" value={note.id} />
+                        <input type="hidden" name="chapter_id" value={chapter.id} />
+                        <div className="grid gap-3 sm:grid-cols-3">
+                          <input
+                            name="title"
+                            defaultValue={note.title}
+                            required
+                            className="h-9 rounded-lg border border-border-strong bg-bg px-3 text-sm text-ink"
+                          />
+                          <input
+                            name="source_url"
+                            type="url"
+                            defaultValue={note.source_url}
+                            required
+                            className="h-9 rounded-lg border border-border-strong bg-bg px-3 text-sm text-ink"
+                          />
+                          <input
+                            name="author"
+                            defaultValue={note.author}
+                            className="h-9 rounded-lg border border-border-strong bg-bg px-3 text-sm text-ink"
+                          />
+                        </div>
+                      </AdminActionForm>
+                    </div>
+                  </details>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}

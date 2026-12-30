@@ -1,0 +1,321 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+
+  --bg: #faf7f2;
+  --surface: #ffffff;
+  --surface-muted: #f1ece2;
+  --border: #dfd6c6;
+  --border-strong: #c8bca6;
+  --text: #14213d;
+  --text-muted: #4b576d;
+  --primary: #3d3bf3;
+  --primary-hover: #2f2dd9;
+  --primary-text: #3d3bf3;
+  --primary-soft: #ececfe;
+  --accent: #ffb000;
+  --accent-text: #8c5c00;
+  --accent-soft: #fff4d6;
+  --success: #12a150;
+  --success-text: #0b7539;
+  --success-soft: #e5f6ec;
+  --danger: #b83227;
+  --danger-soft: #fceceb;
+  --slider-track: #cfc4b0;
+  --nav-bg: rgba(250, 247, 242, 0.96);
+  --cta-bg: #14213d;
+  --cta-text: #faf7f2;
+  --cta-muted: #cbd5e6;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1523;
+    --surface: #171f33;
+    --surface-muted: #1e2841;
+    --border: #2c3854;
+    --border-strong: #3c4b6e;
+    --text: #f2ede4;
+    --text-muted: #a9b4c9;
+    --primary: #5e5cf5;
+    --primary-hover: #706ef7;
+    --primary-text: #9492ff;
+    --primary-soft: #222554;
+    --accent: #ffc133;
+    --accent-text: #ffd166;
+    --accent-soft: #3a2f12;
+    --success: #25c168;
+    --success-text: #5be095;
+    --success-soft: #123325;
+    --danger: #f2746b;
+    --danger-soft: #3d1c1b;
+    --slider-track: #3e4d70;
+    --nav-bg: rgba(15, 21, 35, 0.96);
+    --cta-bg: #171f33;
+    --cta-text: #f2ede4;
+    --cta-muted: #b6c1d6;
+  }
+}
+
+:root[data-theme="light"],
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"],
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+  --bg: #0f1523;
+  --surface: #171f33;
+  --surface-muted: #1e2841;
+  --border: #2c3854;
+  --border-strong: #3c4b6e;
+  --text: #f2ede4;
+  --text-muted: #a9b4c9;
+  --primary: #5e5cf5;
+  --primary-hover: #706ef7;
+  --primary-text: #9492ff;
+  --primary-soft: #222554;
+  --accent: #ffc133;
+  --accent-text: #ffd166;
+  --accent-soft: #3a2f12;
+  --success: #25c168;
+  --success-text: #5be095;
+  --success-soft: #123325;
+  --danger: #f2746b;
+  --danger-soft: #3d1c1b;
+  --slider-track: #3e4d70;
+  --nav-bg: rgba(15, 21, 35, 0.96);
+  --cta-bg: #171f33;
+  --cta-text: #f2ede4;
+  --cta-muted: #b6c1d6;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-ink: var(--text);
+  --color-ink-muted: var(--text-muted);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-text: var(--primary-text);
+  --color-primary-soft: var(--primary-soft);
+  --color-accent: var(--accent);
+  --color-accent-text: var(--accent-text);
+  --color-accent-soft: var(--accent-soft);
+  --color-success: var(--success);
+  --color-success-text: var(--success-text);
+  --color-success-soft: var(--success-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-cta-bg: var(--cta-bg);
+  --color-cta-text: var(--cta-text);
+  --color-cta-muted: var(--cta-muted);
+  --font-sans: var(--font-inter), "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-bricolage), "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+html,
+body {
+  background-color: var(--bg);
+  color: var(--text);
+  overflow-x: clip;
+}
+
+body {
+  font-family: var(--font-sans);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-display);
+  letter-spacing: -0.025em;
+  line-height: 1.12;
+}
+
+/* Visible, high-contrast keyboard focus */
+:focus-visible {
+  outline: 2px solid var(--primary-text);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+/* Skip link */
+.skip-link {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 100;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-200%);
+  background: var(--primary);
+  color: #ffffff;
+  padding: 0.625rem 1rem;
+  border-radius: 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.skip-link:focus,
+.skip-link:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+/* Subtle dot grid backdrop used sparingly in hero */
+.hero-paper-texture {
+  background-image: radial-gradient(var(--border) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Accessible cross-browser range slider */
+.cs-slider {
+  --slider-track-size: 0.5rem;
+  --slider-thumb-size: 1.375rem;
+  --slider-track-radius: 999px;
+  --slider-thumb-radius: 50%;
+  --slider-track-color: var(--slider-track);
+  --slider-fill-color: var(--primary);
+  --slider-thumb-color: var(--primary);
+  --slider-progress: 50%;
+
+  appearance: none;
+  -webkit-appearance: none;
+  inline-size: 100%;
+  block-size: 2.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.cs-slider::-webkit-slider-runnable-track {
+  block-size: var(--slider-track-size);
+  border: 0;
+  border-radius: var(--slider-track-radius);
+  background: linear-gradient(
+    to right,
+    var(--slider-fill-color) var(--slider-progress),
+    var(--slider-track-color) var(--slider-progress)
+  );
+}
+
+.cs-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  inline-size: var(--slider-thumb-size);
+  block-size: var(--slider-thumb-size);
+  margin-block-start: calc((var(--slider-track-size) - var(--slider-thumb-size)) / 2);
+  border: 3px solid var(--surface);
+  border-radius: var(--slider-thumb-radius);
+  background: var(--slider-thumb-color);
+  box-shadow: 0 1px 4px rgba(20, 33, 61, 0.25);
+}
+
+.cs-slider::-moz-range-track {
+  block-size: var(--slider-track-size);
+  border: 0;
+  border-radius: var(--slider-track-radius);
+  background: var(--slider-track-color);
+}
+
+.cs-slider::-moz-range-progress {
+  block-size: var(--slider-track-size);
+  border-radius: var(--slider-track-radius);
+  background: var(--slider-fill-color);
+}
+
+.cs-slider::-moz-range-thumb {
+  inline-size: var(--slider-thumb-size);
+  block-size: var(--slider-thumb-size);
+  border: 3px solid var(--surface);
+  border-radius: var(--slider-thumb-radius);
+  background: var(--slider-thumb-color);
+  box-shadow: 0 1px 4px rgba(20, 33, 61, 0.25);
+}
+
+.cs-slider:focus-visible {
+  outline: 2px solid var(--primary-text);
+  outline-offset: 4px;
+  border-radius: 999px;
+}
+
+/* Native accessible accordion */
+.cs-accordion details > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  cursor: pointer;
+}
+
+.cs-accordion details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.cs-accordion details > summary::before {
+  content: "";
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  flex-shrink: 0;
+  background-color: var(--primary-text);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+    no-repeat center / contain;
+  rotate: -90deg;
+}
+
+.cs-accordion details[open] > summary::before {
+  rotate: 0deg;
+}
+
+.cs-accordion details::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.cs-accordion details:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cs-accordion details > summary::before {
+    transition: rotate 0.2s ease;
+  }
+
+  .cs-accordion details::details-content {
+    transition: block-size, content-visibility, display;
+    transition-duration: 0.26s;
+    transition-timing-function: ease-in-out;
+    transition-behavior: allow-discrete;
+  }
+}
+
+/* Respect reduced motion for decorative transitions */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
