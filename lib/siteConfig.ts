@@ -7,8 +7,7 @@ export const siteConfig = {
   tagline: "Know what to study today.",
   description:
     "A free study planner and tracker in development for Indian Company Secretary (CS) students across CSEET, Executive, and Professional.",
-  // TODO: Replace with production domain before deployment.
-  url: "https://cspath.example.com",
+  url: "https://www.cspath.in",
   // TODO: Replace with a real monitored email address for copyright and general enquiries.
   contactEmail: "contact@cspath.example.com",
   // TODO: Confirm legal entity / project maintainer name before publishing policies.
