@@ -12,5 +12,5 @@ export const siteConfig = {
   operatorLabel: "CS Path (Independent Student Project)",
   affiliationNotice:
     "Independent student project. Not affiliated with, endorsed by, or sponsored by ICSI.",
-  lastPolicyUpdate: "31 December 2026 (Draft)",
+  lastPolicyUpdate: "31 December 2026",
 } as const;

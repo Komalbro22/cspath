@@ -55,8 +55,9 @@ export function Footer() {
               <span>{siteConfig.name}</span>
             </Link>
             <p className="max-w-md text-sm leading-relaxed text-ink-muted">
-              A calm study planner and tracker being built for Indian Company
-              Secretary students across CSEET, Executive, and Professional.
+              Free CS notes, lectures, practice questions, and a calm study
+              planner for Indian Company Secretary students across CSEET,
+              Executive, and Professional.
             </p>
             <p className="inline-block rounded-xl border border-border bg-surface-muted px-3.5 py-2 text-xs font-medium text-ink">
               Independent student project. Not affiliated with ICSI.
@@ -113,7 +114,7 @@ export function Footer() {
 
           <div className="md:col-span-3 space-y-3">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted font-sans">
-              Policies (Draft)
+              Policies
             </h2>
             <ul className="space-y-2.5 text-sm">
               <li>

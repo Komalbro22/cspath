@@ -7,9 +7,9 @@ export interface FaqItem {
 export const FAQ_ITEMS: FaqItem[] = [
   {
     id: "is-it-free",
-    question: "Will CS Path be free?",
+    question: "Is CS Path free?",
     answer:
-      "The core study planner, progress tracking, daily target calculator, and revision schedule are planned to stay free for CS students. Optional paid extras may be considered later, such as evaluated mock tests, without locking basic tracking behind a paywall.",
+      "Yes. Browsing papers, study notes, practice questions, formats, the daily target calculator, and saving your subject plan are free for CS students.",
   },
   {
     id: "not-affiliated",
@@ -21,18 +21,18 @@ export const FAQ_ITEMS: FaqItem[] = [
     id: "what-works-now",
     question: "What works right now?",
     answer:
-      "You can sign in with Google, email and password, or a magic link; reset a forgotten password; test the daily target calculator; browse published courses; choose your groups and papers once a course has published content; view your dashboard target in IST; and delete your student account anytime. Video progress tracking, chapter quizzes, mistake notebook, and community note submissions are coming next.",
+      "You can search published papers and chapters across CSEET, Executive, and Professional; read printable A4 study notes, practice questions (with hidden answers that expand when printing), and drafting formats; open official ICSI study material links; sign in with Google, email and password, or a magic link; save your groups, papers, and exam target in IST; submit notes or PDFs on /contribute; report copyright concerns; and delete your student account anytime. Personal chapter progress checkmarks, quizzes, and mistake notebooks are coming next.",
   },
   {
     id: "mobile-support",
     question: "Can I use it on my phone?",
     answer:
-      "Yes. The website is designed mobile-first and works in a mobile browser on phones and tablets, as well as desktop screens.",
+      "Yes. The website is designed mobile-first and works cleanly in a mobile browser on phones and tablets, as well as desktop screens.",
   },
   {
     id: "notes-copyright",
-    question: "How will community notes and copyright complaints be handled?",
+    question: "How are community notes and copyright complaints handled?",
     answer:
-      "Students will only be able to submit notes they wrote themselves or link to properly credited sources, and an admin will review every submission before it appears publicly with the contributor's name. Reported items are hidden while we review them.",
+      "Students submit notes they wrote themselves or link to credited sources on /contribute. Uploaded PDFs stay in a private bucket until an admin reviews and approves them, after which they appear with the contributor's display name (never their email). Clicking Report on a resource hides copyright-reported items while an admin reviews them, and rights holders can also email contact@cspath.in.",
   },
 ];

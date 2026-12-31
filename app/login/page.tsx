@@ -60,11 +60,11 @@ export default async function LoginPage({
           <p className="text-center text-xs leading-relaxed text-ink-muted">
             By signing in, you agree to our{" "}
             <Link href="/terms" className="text-primary-text underline">
-              draft terms
+              Terms of Use
             </Link>{" "}
             and{" "}
             <Link href="/privacy" className="text-primary-text underline">
-              draft privacy policy
+              Privacy Policy
             </Link>
             .
           </p>
