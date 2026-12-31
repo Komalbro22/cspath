@@ -319,3 +319,298 @@ h4 {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ============================================================
+   STUDY NOTES, QUESTIONS & FORMATS TYPOGRAPHY + MOBILE TABLES
+   ============================================================ */
+.cs-study-note {
+  color: var(--text);
+  font-size: 0.975rem;
+  line-height: 1.72;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+.cs-study-note > :first-child {
+  margin-top: 0;
+}
+
+.cs-study-note h2 {
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: var(--text);
+  margin-top: 2rem;
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.cs-study-note h3 {
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--text);
+  margin-top: 1.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.cs-study-note h4 {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+  margin-top: 1.25rem;
+  margin-bottom: 0.35rem;
+}
+
+.cs-study-note p {
+  margin-top: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.cs-study-note ul,
+.cs-study-note ol {
+  margin-top: 0.75rem;
+  margin-bottom: 0.75rem;
+  list-style-position: outside;
+}
+
+.cs-study-note ul {
+  list-style-type: disc;
+  padding-left: 1.5rem;
+}
+
+/* Wide gutter so ordered list numbers 10, 11, 99+ are always fully visible */
+.cs-study-note ol {
+  list-style-type: decimal;
+  padding-left: 2.75rem;
+}
+
+.cs-study-note li {
+  margin-top: 0.3rem;
+  margin-bottom: 0.3rem;
+  padding-left: 0.2rem;
+}
+
+.cs-study-note mark {
+  background-color: var(--accent-soft);
+  color: var(--text);
+  padding: 0.1em 0.3em;
+  border-radius: 0.25rem;
+}
+
+.cs-study-note a {
+  color: var(--primary-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.cs-study-note blockquote {
+  margin: 1rem 0;
+  border-left: 3px solid var(--primary);
+  background-color: var(--surface-muted);
+  padding: 0.75rem 1rem;
+  border-radius: 0 0.75rem 0.75rem 0;
+  color: var(--text-muted);
+}
+
+.cs-study-note pre {
+  margin: 1rem 0;
+  padding: 0.85rem 1rem;
+  border-radius: 0.75rem;
+  background-color: var(--surface-muted);
+  border: 1px solid var(--border);
+  overflow-x: auto;
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+
+.cs-study-note code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.875em;
+  background-color: var(--surface-muted);
+  padding: 0.12em 0.35em;
+  border-radius: 0.3rem;
+}
+
+.cs-study-note pre code {
+  background: transparent;
+  padding: 0;
+}
+
+.cs-study-note hr {
+  margin: 1.5rem 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+/* Mobile-safe horizontal scroll wrapper for wide tables */
+.note-table-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 1.15rem 0;
+  border: 1px solid var(--border);
+  border-radius: 0.85rem;
+  background-color: var(--surface);
+}
+
+.note-table-scroll table {
+  width: 100%;
+  min-width: 480px;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  text-align: left;
+}
+
+.note-table-scroll thead {
+  background-color: var(--surface-muted);
+}
+
+.note-table-scroll th,
+.note-table-scroll td {
+  padding: 0.65rem 0.85rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.note-table-scroll tr:last-child td {
+  border-bottom: 0;
+}
+
+.note-table-scroll th {
+  font-weight: 700;
+  color: var(--text);
+}
+
+/* Question reveal details */
+.cs-question-details > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.cs-question-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* ============================================================
+   A4 PRINT STYLES (Study Notes, Questions, Formats ONLY)
+   ============================================================ */
+@page {
+  size: A4;
+  margin: 14mm 12mm;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-size: 11pt !important;
+    line-height: 1.48 !important;
+    overflow: visible !important;
+  }
+
+  /* Hide site chrome, navigation, tabs, buttons, report controls, footers */
+  header,
+  footer,
+  .no-print,
+  .skip-link,
+  nav[aria-label="Breadcrumb"],
+  nav[aria-label="Chapter sections"] {
+    display: none !important;
+  }
+
+  main,
+  .print-only-content {
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
+  }
+
+  .cs-study-note,
+  .cs-study-note h2,
+  .cs-study-note h3,
+  .cs-study-note h4,
+  .cs-study-note p,
+  .cs-study-note li,
+  .cs-study-note td,
+  .cs-study-note th,
+  .cs-study-note a {
+    color: #000000 !important;
+  }
+
+  .cs-study-note h2,
+  .cs-study-note h3,
+  .cs-study-note h4 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .cs-study-note ol {
+    list-style-position: outside !important;
+    padding-left: 2.75rem !important;
+  }
+
+  .cs-study-note li,
+  .cs-study-note blockquote,
+  .cs-study-note pre,
+  .print-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    border-color: #d1d5db !important;
+    background: #ffffff !important;
+  }
+
+  .cs-study-note mark {
+    background: #fff3b0 !important;
+    color: #000000 !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  /* Unwrap scroll box so wide tables fit cleanly on A4 and headers repeat across pages */
+  .note-table-scroll {
+    overflow: visible !important;
+    border: 1px solid #9ca3af !important;
+    border-radius: 0 !important;
+    background: #ffffff !important;
+  }
+
+  .note-table-scroll table {
+    min-width: 0 !important;
+    width: 100% !important;
+    border-collapse: collapse !important;
+    font-size: 9.5pt !important;
+  }
+
+  .note-table-scroll thead {
+    display: table-header-group !important;
+    background: #f3f4f6 !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .note-table-scroll tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .note-table-scroll th,
+  .note-table-scroll td {
+    border: 1px solid #d1d5db !important;
+    padding: 5px 7px !important;
+  }
+
+  /* Force all question answers visible when printing (paired with beforeprint JS) */
+  .cs-question-details::details-content {
+    display: block !important;
+    height: auto !important;
+  }
+}

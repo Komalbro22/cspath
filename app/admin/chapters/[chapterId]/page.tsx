@@ -2,6 +2,10 @@ import { notFound } from "next/navigation";
 import { Download, ExternalLink, FileUp } from "lucide-react";
 import { AdminActionForm } from "@/components/AdminActionForm";
 import { AdminPdfUploadForm } from "@/components/admin/AdminPdfUploadForm";
+import { ChapterFormatsManager } from "@/components/admin/ChapterFormatsManager";
+import { ChapterQuestionsManager } from "@/components/admin/ChapterQuestionsManager";
+import { ChapterSlugEditor } from "@/components/admin/ChapterSlugEditor";
+import { StudyNoteEditor } from "@/components/admin/StudyNoteEditor";
 import { SubmissionReviewControls } from "@/components/admin/SubmissionReviewControls";
 import {
   Breadcrumbs,
@@ -47,37 +51,61 @@ export default async function AdminChapterContentPage({
 
   if (!chapter) notFound();
 
-  const [{ data: paper }, { data: lectures }, { data: notes }, { data: pdfSubs }] =
-    await Promise.all([
-      supabase
-        .from("papers")
-        .select("id, course_id, code, title")
-        .eq("id", chapter.paper_id)
-        .maybeSingle(),
-      supabase
-        .from("lectures")
-        .select("*")
-        .eq("chapter_id", chapterId)
-        .order("sort_order", { ascending: true })
-        .order("created_at", { ascending: true }),
-      supabase
-        .from("notes")
-        .select("*")
-        .eq("chapter_id", chapterId)
-        .order("sort_order", { ascending: true })
-        .order("created_at", { ascending: true }),
-      supabase
-        .from("submissions")
-        .select("id, title, kind, source_url, original_filename, file_size_bytes, source_attribution, status, created_at")
-        .eq("chapter_id", chapterId)
-        .eq("kind", "pdf")
-        .order("created_at", { ascending: false }),
-    ]);
+  const [
+    { data: paper },
+    { data: lectures },
+    { data: notes },
+    { data: pdfSubs },
+    studyNoteRes,
+    questionsRes,
+    formatsRes,
+  ] = await Promise.all([
+    supabase
+      .from("papers")
+      .select("id, course_id, code, title, slug")
+      .eq("id", chapter.paper_id)
+      .maybeSingle(),
+    supabase
+      .from("lectures")
+      .select("*")
+      .eq("chapter_id", chapterId)
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("notes")
+      .select("*")
+      .eq("chapter_id", chapterId)
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("submissions")
+      .select("id, title, kind, source_url, original_filename, file_size_bytes, source_attribution, status, created_at")
+      .eq("chapter_id", chapterId)
+      .eq("kind", "pdf")
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("study_notes")
+      .select("*")
+      .eq("chapter_id", chapterId)
+      .maybeSingle(),
+    supabase
+      .from("chapter_questions")
+      .select("*")
+      .eq("chapter_id", chapterId)
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("chapter_formats")
+      .select("*")
+      .eq("chapter_id", chapterId)
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: true }),
+  ]);
 
   const { data: course } = paper
     ? await supabase
         .from("courses")
-        .select("id, short_name")
+        .select("id, short_name, slug")
         .eq("id", paper.course_id)
         .maybeSingle()
     : { data: null };
@@ -85,6 +113,13 @@ export default async function AdminChapterContentPage({
   const lectureList = lectures ?? [];
   const noteList = notes ?? [];
   const pdfList = pdfSubs ?? [];
+  const existingStudyNote = studyNoteRes.error ? null : (studyNoteRes.data ?? null);
+  const questionList = questionsRes.error ? [] : (questionsRes.data ?? []);
+  const formatList = formatsRes.error ? [] : (formatsRes.data ?? []);
+  const publicChapterUrl =
+    course && paper
+      ? `/courses/${course.slug}/${paper.slug}/${chapter.slug}`
+      : `/chapters/${chapter.id}`;
 
   return (
     <div className="space-y-8">
@@ -112,7 +147,7 @@ export default async function AdminChapterContentPage({
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           <a
-            href={`/chapters/${chapter.id}`}
+            href={publicChapterUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border-strong bg-surface px-3 text-xs font-semibold text-ink hover:bg-surface-muted"
@@ -130,6 +165,47 @@ export default async function AdminChapterContentPage({
           />
         </div>
       </div>
+
+      {/* Chapter details & URL slug with 308 redirect warning */}
+      <ChapterSlugEditor
+        key={`${chapter.slug}-${chapter.updated_at}`}
+        chapterId={chapter.id}
+        paperId={chapter.paper_id}
+        courseSlug={course?.slug}
+        paperSlug={paper?.slug}
+        initialTitle={chapter.title}
+        initialSlug={chapter.slug}
+        initialEffortHours={Number(chapter.effort_hours)}
+        initialWeightage={chapter.weightage}
+        published={chapter.published}
+      />
+
+      {/* Study notes (HTML, sanitized on server) */}
+      <StudyNoteEditor
+        key={existingStudyNote?.updated_at ?? "new-study-note"}
+        chapterId={chapter.id}
+        chapterTitle={chapter.title}
+        publicNotesUrl={course && paper ? `${publicChapterUrl}/notes` : undefined}
+        existingNote={existingStudyNote}
+      />
+
+      {/* Practice questions (/questions) */}
+      <ChapterQuestionsManager
+        chapterId={chapter.id}
+        publicQuestionsUrl={
+          course && paper ? `${publicChapterUrl}/questions` : undefined
+        }
+        questions={questionList}
+      />
+
+      {/* Formats (/formats) */}
+      <ChapterFormatsManager
+        chapterId={chapter.id}
+        publicFormatsUrl={
+          course && paper ? `${publicChapterUrl}/formats` : undefined
+        }
+        formats={formatList}
+      />
 
       {/* Lectures */}
       <section className="rounded-3xl border border-border bg-surface p-5 sm:p-6 space-y-5">

@@ -1017,6 +1017,251 @@ try {
   await admin.from("reports").delete().in("item_id", [testNote.id, note2.id, note3.id]);
   await admin.from("submissions").delete().eq("id", subId);
 
+  // =========================================================================
+  // PHASE 8: study_notes, chapter_questions, chapter_formats, slug redirects
+  // =========================================================================
+  const { data: p8Course } = await admin
+    .from("courses")
+    .insert({
+      slug: `rls-p8-${stamp}`,
+      name: "RLS Phase 8 Course",
+      short_name: "P8",
+      stage_label: "Test",
+      summary: "Temp Phase 8 test course",
+      published: true,
+    })
+    .select()
+    .single();
+  const { data: p8Paper } = await admin
+    .from("papers")
+    .insert({
+      course_id: p8Course.id,
+      slug: `paper-p8-${stamp}`,
+      group_number: 1,
+      paper_number: 1,
+      paper_type: "compulsory",
+      code: "1",
+      title: "Phase 8 Paper",
+      published: true,
+    })
+    .select()
+    .single();
+  const { data: p8Chapter } = await admin
+    .from("chapters")
+    .insert({
+      paper_id: p8Paper.id,
+      slug: `old-slug-${stamp}`,
+      title: "Phase 8 Chapter",
+      effort_hours: 2,
+      weightage: 10,
+      published: true,
+    })
+    .select()
+    .single();
+
+  const { data: p8AdminUser, error: p8AdminErr } = await admin.auth.admin.createUser({
+    email: `rls-p8-admin-${stamp}@example.com`,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name: "P8 Temp Admin" },
+  });
+  if (p8AdminErr) throw p8AdminErr;
+  userC = p8AdminUser.user;
+  await admin.from("profiles").update({ role: "admin" }).eq("id", userC.id);
+
+  const clientP8Admin = createClient(URL, PUB_KEY, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  await clientP8Admin.auth.signInWithPassword({
+    email: `rls-p8-admin-${stamp}@example.com`,
+    password,
+  });
+
+  try {
+    // 1. Draft rows hidden from anon & student, visible to admin
+    const { data: draftNote } = await admin
+      .from("study_notes")
+      .insert({
+        chapter_id: p8Chapter.id,
+        title: "Draft Study Note",
+        sanitized_html: "<p>Secret draft</p>",
+        published: false,
+      })
+      .select()
+      .single();
+    const { data: draftQ } = await admin
+      .from("chapter_questions")
+      .insert({
+        chapter_id: p8Chapter.id,
+        question_html: "<p>Draft Q</p>",
+        answer_html: "<p>Draft A</p>",
+        published: false,
+      })
+      .select()
+      .single();
+    const { data: draftF } = await admin
+      .from("chapter_formats")
+      .insert({
+        chapter_id: p8Chapter.id,
+        title: "Draft Format",
+        sanitized_html: "<p>Draft template</p>",
+        published: false,
+      })
+      .select()
+      .single();
+
+    const [aSn, sSn, aQ, sQ, aF, sF] = await Promise.all([
+      anonClient.from("study_notes").select("id").eq("id", draftNote.id),
+      clientA.from("study_notes").select("id").eq("id", draftNote.id),
+      anonClient.from("chapter_questions").select("id").eq("id", draftQ.id),
+      clientA.from("chapter_questions").select("id").eq("id", draftQ.id),
+      anonClient.from("chapter_formats").select("id").eq("id", draftF.id),
+      clientA.from("chapter_formats").select("id").eq("id", draftF.id),
+    ]);
+    assert(
+      "Phase 8: Draft study_notes, questions, and formats hidden from anon & students",
+      aSn.data?.length === 0 &&
+        sSn.data?.length === 0 &&
+        aQ.data?.length === 0 &&
+        sQ.data?.length === 0 &&
+        aF.data?.length === 0 &&
+        sF.data?.length === 0,
+      `sn=${aSn.data?.length}/${sSn.data?.length}, q=${aQ.data?.length}/${sQ.data?.length}, f=${aF.data?.length}/${sF.data?.length}`
+    );
+
+    const { data: admDraftSn } = await clientP8Admin
+      .from("study_notes")
+      .select("id")
+      .eq("id", draftNote.id);
+    assert(
+      "Phase 8: Admin can read draft study_notes",
+      admDraftSn?.length === 1
+    );
+
+    // 2. Published rows visible to anon & student
+    await admin.from("study_notes").update({ published: true }).eq("id", draftNote.id);
+    await admin.from("chapter_questions").update({ published: true }).eq("id", draftQ.id);
+    await admin.from("chapter_formats").update({ published: true }).eq("id", draftF.id);
+
+    const [pSn, pQ, pF] = await Promise.all([
+      anonClient.from("study_notes").select("id").eq("id", draftNote.id),
+      anonClient.from("chapter_questions").select("id").eq("id", draftQ.id),
+      anonClient.from("chapter_formats").select("id").eq("id", draftF.id),
+    ]);
+    assert(
+      "Phase 8: Published study_notes, questions, and formats readable by anon",
+      pSn.data?.length === 1 && pQ.data?.length === 1 && pF.data?.length === 1
+    );
+
+    // 3. Student cannot insert/update/delete any Phase 8 table
+    const [insSn, insQ, insF, updSn] = await Promise.all([
+      clientA.from("study_notes").insert({
+        chapter_id: p8Chapter.id,
+        title: "Hacked",
+        sanitized_html: "<p>hack</p>",
+        published: true,
+      }),
+      clientA.from("chapter_questions").insert({
+        chapter_id: p8Chapter.id,
+        question_html: "<p>hack</p>",
+        answer_html: "<p>hack</p>",
+        published: true,
+      }),
+      clientA.from("chapter_formats").insert({
+        chapter_id: p8Chapter.id,
+        title: "Hacked",
+        sanitized_html: "<p>hack</p>",
+        published: true,
+      }),
+      clientA.from("study_notes").update({ title: "Tampered" }).eq("id", draftNote.id),
+    ]);
+    const { data: snCheck } = await admin
+      .from("study_notes")
+      .select("title")
+      .eq("id", draftNote.id)
+      .single();
+    assert(
+      "Phase 8: Student blocked from writing study_notes, questions, formats",
+      Boolean(insSn.error) &&
+        Boolean(insQ.error) &&
+        Boolean(insF.error) &&
+        snCheck?.title === "Draft Study Note",
+      `updErr=${updSn.error?.code ?? "0-rows"}`
+    );
+
+    // 4. Student cannot call admin_update_chapter_slug
+    const { error: stuSlugErr } = await clientA.rpc("admin_update_chapter_slug", {
+      p_chapter_id: p8Chapter.id,
+      p_title: "Hacked Chapter",
+      p_new_slug: `hacked-${stamp}`,
+      p_effort_hours: 2,
+      p_weightage: 10,
+    });
+    assert(
+      "Phase 8: Student blocked from calling admin_update_chapter_slug",
+      Boolean(stuSlugErr),
+      stuSlugErr?.code ?? stuSlugErr?.message ?? "ALLOWED!"
+    );
+
+    // 5. Admin updating published chapter slug records 308 redirect row
+    const { data: slugRes, error: admSlugErr } = await clientP8Admin.rpc(
+      "admin_update_chapter_slug",
+      {
+        p_chapter_id: p8Chapter.id,
+        p_title: "Phase 8 Chapter Renamed",
+        p_new_slug: `new-slug-${stamp}`,
+        p_effort_hours: 3,
+        p_weightage: 15,
+      }
+    );
+    const { data: redirectCheck } = await anonClient
+      .from("chapter_slug_redirects")
+      .select("old_slug, chapter_id")
+      .eq("paper_id", p8Paper.id)
+      .eq("old_slug", `old-slug-${stamp}`)
+      .maybeSingle();
+    assert(
+      "Phase 8: Admin published slug change saves readable 308 redirect",
+      !admSlugErr &&
+        slugRes?.redirect_saved === true &&
+        redirectCheck?.chapter_id === p8Chapter.id,
+      `redirectSaved=${slugRes?.redirect_saved}`
+    );
+
+    // 6. Direct write to chapter_slug_redirects blocked for student
+    const { error: stuRedIns } = await clientA.from("chapter_slug_redirects").insert({
+      paper_id: p8Paper.id,
+      old_slug: `fake-${stamp}`,
+      chapter_id: p8Chapter.id,
+    });
+    assert(
+      "Phase 8: Student blocked from inserting chapter_slug_redirects",
+      Boolean(stuRedIns),
+      stuRedIns?.code ?? stuRedIns?.message ?? "ALLOWED!"
+    );
+
+    // 7. Student blocked from swap_item_order on chapter_questions
+    const { error: stuSwapErr } = await clientA.rpc("swap_item_order", {
+      p_table: "chapter_questions",
+      p_id_a: draftQ.id,
+      p_id_b: draftQ.id,
+    });
+    assert(
+      "Phase 8: Student blocked from swap_item_order on chapter_questions",
+      Boolean(stuSwapErr),
+      stuSwapErr?.code ?? stuSwapErr?.message ?? "ALLOWED!"
+    );
+
+    // Clean up admin_logs generated by p8 test
+    await admin.from("admin_logs").delete().eq("admin_id", userC.id);
+  } finally {
+    await admin.from("chapters").delete().eq("id", p8Chapter.id);
+    await admin.from("papers").delete().eq("id", p8Paper.id);
+    await admin.from("courses").delete().eq("id", p8Course.id);
+    await admin.auth.admin.deleteUser(userC.id);
+    userC = null;
+  }
+
   const failed = results.filter((r) => !r.pass);
   console.log(`\nSummary: ${results.length - failed.length}/${results.length} passed.`);
   if (failed.length > 0) process.exitCode = 1;

@@ -60,14 +60,15 @@ export function Navbar() {
 
   const navLinks = [
     { href: "/courses", label: "Courses" },
-    { href: "/about", label: "About" },
-    ...(signedIn
-      ? [{ href: "/dashboard", label: "Dashboard" }]
-      : [{ href: "/login", label: "Sign in" }]),
+    { href: "/notes", label: "Notes" },
+    { href: "/questions", label: "Questions" },
+    { href: "/#planner", label: "Planner" },
   ];
 
   const isActive = (href: string) =>
-    href === "/" ? pathname === "/" : pathname.startsWith(href);
+    href === "/" || href.startsWith("/#")
+      ? false
+      : pathname === href || pathname.startsWith(`${href}/`);
 
   return (
     <header
@@ -102,10 +103,10 @@ export function Navbar() {
           <div className="mx-1.5 h-5 w-px bg-border" aria-hidden="true" />
           <ThemeToggle />
           <Link
-            href={signedIn ? "/dashboard" : "/#calculator"}
+            href={signedIn ? "/dashboard" : "/login"}
             className="ml-1 inline-flex h-10 items-center justify-center rounded-xl bg-primary px-4 text-sm font-semibold text-white transition-colors hover:bg-primary-hover"
           >
-            {signedIn ? "Open dashboard" : "Try the calculator"}
+            {signedIn ? "Dashboard" : "Sign in"}
           </Link>
         </nav>
 
@@ -154,10 +155,10 @@ export function Navbar() {
               </Link>
             ))}
             <Link
-              href={signedIn ? "/dashboard" : "/#calculator"}
+              href={signedIn ? "/dashboard" : "/login"}
               className="mt-2 inline-flex h-11 items-center justify-center rounded-xl bg-primary px-4 text-base font-semibold text-white transition-colors hover:bg-primary-hover"
             >
-              {signedIn ? "Open dashboard" : "Try the calculator"}
+              {signedIn ? "Dashboard" : "Sign in"}
             </Link>
           </div>
         </nav>

@@ -1,482 +1,643 @@
 import Link from "next/link";
 import {
   ArrowRight,
-  BarChart3,
-  BookMarked,
+  BookOpen,
   CalendarClock,
-  CheckCircle2,
-  FileCheck2,
-  Repeat,
-  ShieldCheck,
-  Upload,
-  Users,
+  FileCode2,
+  FileText,
+  HelpCircle,
+  Video,
 } from "lucide-react";
-import { Badge, ButtonLink, Container } from "@/components/ui/Primitives";
-import { HeroPreview } from "@/components/HeroPreview";
-import { StudyPathSection } from "@/components/StudyPathRail";
+import { Badge, Container } from "@/components/ui/Primitives";
+import { HomeSearch, type SearchableStudyItem } from "@/components/HomeSearch";
 import { TargetCalculator } from "@/components/TargetCalculator";
-import { FaqAccordion } from "@/components/FaqAccordion";
 import { CourseIcon } from "@/components/CourseIcon";
-import { getPublishedCourses } from "@/lib/supabase/queries";
-import { FAQ_ITEMS } from "@/data/faq";
+import { formatISTDate } from "@/lib/date";
+import { hasSupabaseEnv } from "@/lib/supabase/config";
+import { createClient } from "@/lib/supabase/server";
 
-const FALLBACK_LEVELS = [
-  {
-    slug: "cseet",
-    order: 1,
-    short_name: "CSEET",
-    stage_label: "Entry level",
-    summary:
-      "The entrance stage before CS Executive. Planned support covers paper checklists, weighted study hours, and revision spacing.",
-  },
-  {
-    slug: "executive",
-    order: 2,
-    short_name: "Executive",
-    stage_label: "Intermediate level",
-    summary:
-      "Two groups bridging legal fundamentals and corporate practice. Planned to help balance law-heavy reading with practical revision.",
-  },
-  {
-    slug: "professional",
-    order: 3,
-    short_name: "Professional",
-    stage_label: "Final level",
-    summary:
-      "Final stage with governance, drafting, compliance, finance, restructuring, and two electives. Planned as the first fully filled syllabus.",
-  },
-];
+export const dynamic = "force-dynamic";
+
+type RecentItem = {
+  id: string;
+  kind: "Study note" | "Question" | "Format" | "Lecture";
+  title: string;
+  subtitle: string;
+  href: string;
+  updatedAt: string;
+};
 
 export default async function HomePage() {
-  const { courses: dbCourses } = await getPublishedCourses();
-  const displayCourses =
-    dbCourses.length > 0
-      ? dbCourses.map((c, idx) => ({
-          slug: c.slug,
-          order: idx + 1,
-          short_name: c.short_name,
-          stage_label: c.stage_label,
-          summary: c.summary,
-        }))
-      : FALLBACK_LEVELS;
+  let courses: Array<{
+    id: string;
+    slug: string;
+    short_name: string;
+    stage_label: string;
+    summary: string;
+    sort_order: number;
+  }> = [];
+  let papers: Array<{
+    id: string;
+    course_id: string;
+    slug: string;
+    code: string;
+    title: string;
+    group_number: number;
+    paper_type: string;
+    sort_order: number;
+  }> = [];
+  let chapters: Array<{
+    id: string;
+    paper_id: string;
+    slug: string;
+    title: string;
+    sort_order: number;
+  }> = [];
+  let studyNotes: Array<{
+    chapter_id: string;
+    title: string;
+    updated_at: string;
+  }> = [];
+  let questions: Array<{
+    id: string;
+    chapter_id: string;
+    source: string;
+    attempt: string;
+    updated_at: string;
+  }> = [];
+  let formats: Array<{
+    id: string;
+    chapter_id: string;
+    title: string;
+    updated_at: string;
+  }> = [];
+  let lectures: Array<{
+    id: string;
+    chapter_id: string;
+    title: string;
+    updated_at: string;
+  }> = [];
+
+  if (hasSupabaseEnv()) {
+    try {
+      const supabase = await createClient();
+      const [cRes, pRes, chRes, snRes, qRes, fRes, lRes] = await Promise.all([
+        supabase
+          .from("courses")
+          .select("id, slug, short_name, stage_label, summary, sort_order")
+          .eq("published", true)
+          .order("sort_order", { ascending: true }),
+        supabase
+          .from("papers")
+          .select("id, course_id, slug, code, title, group_number, paper_type, sort_order")
+          .eq("published", true)
+          .order("sort_order", { ascending: true }),
+        supabase
+          .from("chapters")
+          .select("id, paper_id, slug, title, sort_order")
+          .eq("published", true)
+          .order("sort_order", { ascending: true }),
+        supabase
+          .from("study_notes")
+          .select("chapter_id, title, updated_at")
+          .eq("published", true),
+        supabase
+          .from("chapter_questions")
+          .select("id, chapter_id, source, attempt, updated_at")
+          .eq("published", true),
+        supabase
+          .from("chapter_formats")
+          .select("id, chapter_id, title, updated_at")
+          .eq("published", true),
+        supabase
+          .from("lectures")
+          .select("id, chapter_id, title, updated_at")
+          .eq("published", true),
+      ]);
+
+      courses = cRes.error ? [] : (cRes.data ?? []);
+      papers = pRes.error ? [] : (pRes.data ?? []);
+      chapters = chRes.error ? [] : (chRes.data ?? []);
+      studyNotes = snRes.error ? [] : (snRes.data ?? []);
+      questions = qRes.error ? [] : (qRes.data ?? []);
+      formats = fRes.error ? [] : (fRes.data ?? []);
+      lectures = lRes.error ? [] : (lRes.data ?? []);
+    } catch {
+      // Keep empty arrays — never show fake numbers.
+    }
+  }
+
+  const courseById = new Map(courses.map((c) => [c.id, c]));
+  const paperById = new Map(papers.map((p) => [p.id, p]));
+  const chapterById = new Map(chapters.map((ch) => [ch.id, ch]));
+
+  // Only keep published chapters that belong to published papers & courses.
+  const validChapters = chapters.filter((ch) => {
+    const p = paperById.get(ch.paper_id);
+    return p && courseById.has(p.course_id);
+  });
+
+  // Per-paper real counts.
+  const chaptersByPaper = new Map<string, number>();
+  for (const ch of validChapters) {
+    chaptersByPaper.set(ch.paper_id, (chaptersByPaper.get(ch.paper_id) ?? 0) + 1);
+  }
+
+  const notesByPaper = new Map<string, number>();
+  for (const sn of studyNotes) {
+    const ch = chapterById.get(sn.chapter_id);
+    if (!ch) continue;
+    notesByPaper.set(ch.paper_id, (notesByPaper.get(ch.paper_id) ?? 0) + 1);
+  }
+
+  const questionsByPaper = new Map<string, number>();
+  for (const q of questions) {
+    const ch = chapterById.get(q.chapter_id);
+    if (!ch) continue;
+    questionsByPaper.set(ch.paper_id, (questionsByPaper.get(ch.paper_id) ?? 0) + 1);
+  }
+
+  const lecturesByPaper = new Map<string, number>();
+  for (const l of lectures) {
+    const ch = chapterById.get(l.chapter_id);
+    if (!ch) continue;
+    lecturesByPaper.set(ch.paper_id, (lecturesByPaper.get(ch.paper_id) ?? 0) + 1);
+  }
+
+  // Per-course summary counts.
+  const courseCounts = new Map<
+    string,
+    { papers: number; chapters: number; notes: number; questions: number; lectures: number }
+  >();
+  for (const p of papers) {
+    if (!courseById.has(p.course_id)) continue;
+    const prev = courseCounts.get(p.course_id) ?? {
+      papers: 0,
+      chapters: 0,
+      notes: 0,
+      questions: 0,
+      lectures: 0,
+    };
+    courseCounts.set(p.course_id, {
+      papers: prev.papers + 1,
+      chapters: prev.chapters + (chaptersByPaper.get(p.id) ?? 0),
+      notes: prev.notes + (notesByPaper.get(p.id) ?? 0),
+      questions: prev.questions + (questionsByPaper.get(p.id) ?? 0),
+      lectures: prev.lectures + (lecturesByPaper.get(p.id) ?? 0),
+    });
+  }
+
+  // Build search index over real published papers & chapters.
+  const searchItems: SearchableStudyItem[] = [];
+  for (const p of papers) {
+    const c = courseById.get(p.course_id);
+    if (!c) continue;
+    searchItems.push({
+      type: "paper",
+      title: `Paper ${p.code}: ${p.title}`,
+      subtitle: `${chaptersByPaper.get(p.id) ?? 0} chapters`,
+      course: c.short_name,
+      href: `/courses/${c.slug}/${p.slug}`,
+      keywords: `${p.code} ${p.paper_type} group ${p.group_number}`,
+    });
+  }
+  for (const ch of validChapters) {
+    const p = paperById.get(ch.paper_id)!;
+    const c = courseById.get(p.course_id)!;
+    searchItems.push({
+      type: "chapter",
+      title: ch.title,
+      subtitle: `Paper ${p.code}: ${p.title}`,
+      course: c.short_name,
+      href: `/courses/${c.slug}/${p.slug}/${ch.slug}`,
+      keywords: `${p.code} ${p.title}`,
+    });
+  }
+
+  // Recently added content (only published items; section hidden if empty).
+  const recentItems: RecentItem[] = [];
+  for (const sn of studyNotes) {
+    const ch = chapterById.get(sn.chapter_id);
+    const p = ch ? paperById.get(ch.paper_id) : undefined;
+    const c = p ? courseById.get(p.course_id) : undefined;
+    if (!ch || !p || !c) continue;
+    recentItems.push({
+      id: `note-${sn.chapter_id}`,
+      kind: "Study note",
+      title: sn.title,
+      subtitle: `${c.short_name} · Paper ${p.code} · ${ch.title}`,
+      href: `/courses/${c.slug}/${p.slug}/${ch.slug}/notes`,
+      updatedAt: sn.updated_at,
+    });
+  }
+  for (const q of questions) {
+    const ch = chapterById.get(q.chapter_id);
+    const p = ch ? paperById.get(ch.paper_id) : undefined;
+    const c = p ? courseById.get(p.course_id) : undefined;
+    if (!ch || !p || !c) continue;
+    recentItems.push({
+      id: `q-${q.id}`,
+      kind: "Question",
+      title: ch.title,
+      subtitle: `${c.short_name} · Paper ${p.code}${q.attempt ? ` · ${q.attempt}` : ""}${q.source ? ` · ${q.source}` : ""}`,
+      href: `/courses/${c.slug}/${p.slug}/${ch.slug}/questions`,
+      updatedAt: q.updated_at,
+    });
+  }
+  for (const f of formats) {
+    const ch = chapterById.get(f.chapter_id);
+    const p = ch ? paperById.get(ch.paper_id) : undefined;
+    const c = p ? courseById.get(p.course_id) : undefined;
+    if (!ch || !p || !c) continue;
+    recentItems.push({
+      id: `fmt-${f.id}`,
+      kind: "Format",
+      title: f.title,
+      subtitle: `${c.short_name} · Paper ${p.code} · ${ch.title}`,
+      href: `/courses/${c.slug}/${p.slug}/${ch.slug}/formats`,
+      updatedAt: f.updated_at,
+    });
+  }
+  for (const l of lectures) {
+    const ch = chapterById.get(l.chapter_id);
+    const p = ch ? paperById.get(ch.paper_id) : undefined;
+    const c = p ? courseById.get(p.course_id) : undefined;
+    if (!ch || !p || !c) continue;
+    recentItems.push({
+      id: `lec-${l.id}`,
+      kind: "Lecture",
+      title: l.title,
+      subtitle: `${c.short_name} · Paper ${p.code} · ${ch.title}`,
+      href: `/courses/${c.slug}/${p.slug}/${ch.slug}`,
+      updatedAt: l.updated_at,
+    });
+  }
+
+  recentItems.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
+  const topRecent = recentItems.slice(0, 6);
+
+  // Group published papers by course for the subjects directory.
+  const coursesWithPapers = courses
+    .map((c) => ({
+      course: c,
+      counts: courseCounts.get(c.id) ?? {
+        papers: 0,
+        chapters: 0,
+        notes: 0,
+        questions: 0,
+        lectures: 0,
+      },
+      papers: papers.filter((p) => p.course_id === c.id),
+    }))
+    .filter((entry) => entry.papers.length > 0);
 
   return (
     <>
-      {/* 1 & 2. Hero */}
+      {/* 1. Hero — CS Study Hub + live search */}
       <section className="relative border-b border-border overflow-x-clip">
         <div
           aria-hidden="true"
           className="pointer-events-none hero-paper-texture absolute inset-0 opacity-45"
         />
-        <Container className="relative py-14 sm:py-18 lg:py-24">
-          <div className="grid items-center gap-12 lg:grid-cols-12 lg:gap-10">
-            <div className="space-y-6 lg:col-span-6">
-              <Badge tone="accent">For Indian CS students</Badge>
-              <h1 className="text-4xl font-bold tracking-tight text-ink sm:text-5xl lg:text-[3.5rem] lg:leading-[1.06]">
-                Know what to study today.
-              </h1>
-              <p className="max-w-xl text-base leading-relaxed text-ink-muted sm:text-lg">
-                Track chapters, lectures, and revision—and see if you are on
-                course for your exam. Designed for CSEET, Executive, and
-                Professional students.
-              </p>
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <ButtonLink href="/#calculator" variant="primary">
-                  Try the calculator
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </ButtonLink>
-                <ButtonLink href="/courses" variant="secondary">
-                  View courses
-                </ButtonLink>
-              </div>
-              <p className="text-xs leading-relaxed text-ink-muted">
-                Accounts, subject selection, and the daily target dashboard are
-                live as published syllabi are added. Chapter tracking, quizzes,
-                and community notes are coming next.
-              </p>
-            </div>
-
-            <div className="lg:col-span-6">
-              <HeroPreview />
-            </div>
-          </div>
-        </Container>
-      </section>
-
-      {/* 3. The Path (four steps, single smooth line through icon centres) */}
-      <StudyPathSection />
-
-      {/* 4. Interactive Daily Target Demo */}
-      <section
-        id="calculator"
-        aria-labelledby="calculator-heading"
-        className="scroll-mt-20 border-y border-border bg-surface-muted/65 py-16 md:py-24"
-      >
-        <Container>
-          <div className="mb-10 max-w-2xl space-y-3">
-            <Badge tone="primary">Interactive calculator</Badge>
-            <h2
-              id="calculator-heading"
-              className="text-3xl font-bold tracking-tight text-ink sm:text-4xl"
-            >
-              How many hours a day do you need?
-            </h2>
-            <p className="text-base text-ink-muted">
-              Move the sliders to see how study hours, days remaining, and
-              protected revision days shape your daily target. Revision days
-              default to the smaller of 30 and 25% of days left until you adjust
-              that slider yourself.
+        <Container className="relative py-14 sm:py-20 lg:py-24">
+          <div className="mx-auto max-w-3xl space-y-6 text-center">
+            <Badge tone="accent">For Indian CS students</Badge>
+            <h1 className="text-4xl font-bold tracking-tight text-ink sm:text-5xl lg:text-[3.35rem] lg:leading-[1.08]">
+              CS notes, lectures, questions and study planner
+            </h1>
+            <p className="mx-auto max-w-2xl text-base leading-relaxed text-ink-muted sm:text-lg">
+              Organized by paper and chapter for CSEET, Executive, and
+              Professional students. Search any published topic below or browse
+              by exam level.
             </p>
-          </div>
-          <TargetCalculator />
-        </Container>
-      </section>
 
-      {/* 5. Features — asymmetric bento layout */}
-      <section
-        id="features"
-        aria-labelledby="features-heading"
-        className="py-16 md:py-24"
-      >
-        <Container>
-          <div className="mb-10 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <div className="max-w-2xl space-y-3">
-              <p className="text-xs font-semibold uppercase tracking-wider text-primary-text">
-                Core features
-              </p>
-              <h2
-                id="features-heading"
-                className="text-3xl font-bold tracking-tight text-ink sm:text-4xl"
+            {searchItems.length > 0 && (
+              <div className="pt-2">
+                <HomeSearch items={searchItems} />
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+              <Link
+                href="/courses"
+                className="inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-white transition-colors hover:bg-primary-hover"
               >
-                Built around finishing the syllabus calmly.
-              </h2>
+                Browse courses
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+              <Link
+                href="/#planner"
+                className="inline-flex h-11 items-center gap-2 rounded-xl border border-border-strong bg-surface px-5 text-sm font-semibold text-ink transition-colors hover:bg-surface-muted"
+              >
+                Study target calculator
+              </Link>
             </div>
-            <Badge tone="neutral">Not live yet</Badge>
-          </div>
-
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-12">
-            {/* Wide feature 1: Daily target */}
-            <article className="flex flex-col justify-between gap-6 rounded-3xl border border-border bg-surface p-6 sm:p-8 md:col-span-7">
-              <div className="space-y-3">
-                <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-primary-soft text-primary-text">
-                  <CalendarClock className="h-5 w-5" aria-hidden="true" />
-                </span>
-                <h3 className="text-2xl font-bold text-ink">
-                  Adaptive daily target
-                </h3>
-                <p className="max-w-lg text-sm leading-relaxed text-ink-muted sm:text-base">
-                  Recalculates each day using remaining effort hours and a
-                  protected revision buffer—spreading missed work across all
-                  remaining study days instead of dumping it on tomorrow.
-                </p>
-              </div>
-              <div
-                className="rounded-2xl border border-border bg-bg p-4 space-y-3"
-                aria-hidden="true"
-              >
-                <div className="flex items-center justify-between text-xs font-semibold text-ink-muted">
-                  <span>Example pace split (sample)</span>
-                  <span className="text-success-text">Buffer protected</span>
-                </div>
-                <div className="flex h-3 w-full overflow-hidden rounded-full bg-surface-muted">
-                  <div className="h-full w-3/4 bg-primary" />
-                  <div className="h-full w-1/4 bg-accent" />
-                </div>
-                <div className="flex justify-between text-[11px] text-ink-muted">
-                  <span>First reading days</span>
-                  <span>Revision buffer</span>
-                </div>
-              </div>
-            </article>
-
-            {/* Feature 2: Spaced revision */}
-            <article className="flex flex-col justify-between gap-6 rounded-3xl border border-border bg-surface-muted p-6 sm:p-8 md:col-span-5">
-              <div className="space-y-3">
-                <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-accent-soft text-accent-text">
-                  <Repeat className="h-5 w-5" aria-hidden="true" />
-                </span>
-                <h3 className="text-2xl font-bold text-ink">Spaced revision</h3>
-                <p className="text-sm leading-relaxed text-ink-muted sm:text-base">
-                  Revision is scheduled on days 1, 7 and 21 after completing a
-                  chapter so key sections stay fresh.
-                </p>
-              </div>
-              <ol
-                className="flex items-center justify-between gap-2 rounded-2xl border border-border bg-surface px-4 py-3 text-xs font-semibold text-ink tabular-nums"
-                aria-label="Revision on days 1, 7 and 21 after completing a chapter"
-              >
-                <li className="flex flex-col items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded-full bg-primary" />
-                  <span>Day 1</span>
-                </li>
-                <li className="h-px flex-1 bg-border" aria-hidden="true" />
-                <li className="flex flex-col items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded-full bg-accent" />
-                  <span>Day 7</span>
-                </li>
-                <li className="h-px flex-1 bg-border" aria-hidden="true" />
-                <li className="flex flex-col items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded-full bg-success" />
-                  <span>Day 21</span>
-                </li>
-              </ol>
-            </article>
-
-            {/* Feature 3: Mistake notebook */}
-            <article className="space-y-3 rounded-3xl border border-border bg-surface p-6 md:col-span-4">
-              <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-danger-soft text-danger">
-                <BookMarked className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <h3 className="text-xl font-bold text-ink">Mistake notebook</h3>
-              <p className="text-sm leading-relaxed text-ink-muted">
-                Saves every wrong quiz answer automatically so you can
-                re-practise weak points before exam week.
-              </p>
-            </article>
-
-            {/* Feature 4: Effort-weighted progress */}
-            <article className="space-y-3 rounded-3xl border border-border bg-surface p-6 md:col-span-4">
-              <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-success-soft text-success-text">
-                <BarChart3 className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <h3 className="text-xl font-bold text-ink">Honest progress</h3>
-              <p className="text-sm leading-relaxed text-ink-muted">
-                Weights chapters by effort hours rather than chapter count, with
-                separate bars for first reading and revision.
-              </p>
-            </article>
-
-            {/* Feature 5: Community notes */}
-            <article className="space-y-3 rounded-3xl border border-border bg-surface p-6 md:col-span-4">
-              <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-primary-soft text-primary-text">
-                <Users className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <h3 className="text-xl font-bold text-ink">Community notes</h3>
-              <p className="text-sm leading-relaxed text-ink-muted">
-                Students can share original notes or credited links—reviewed by
-                an admin before appearing with their name.
-              </p>
-            </article>
           </div>
         </Container>
       </section>
 
-      {/* 6. Courses — stepped editorial rows */}
-      <section
-        id="courses"
-        aria-labelledby="courses-heading"
-        className="border-t border-border py-16 md:py-24"
-      >
-        <Container>
-          <div className="mb-10 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <div className="max-w-2xl space-y-3">
-              <p className="text-xs font-semibold uppercase tracking-wider text-primary-text">
-                All three CS levels
-              </p>
+      {/* 2. Choose level: CSEET / Executive / Professional */}
+      {courses.length > 0 && (
+        <section
+          aria-labelledby="levels-heading"
+          className="py-14 md:py-18"
+        >
+          <Container className="space-y-8">
+            <div className="max-w-2xl space-y-2">
               <h2
-                id="courses-heading"
-                className="text-3xl font-bold tracking-tight text-ink sm:text-4xl"
+                id="levels-heading"
+                className="text-2xl font-bold tracking-tight text-ink sm:text-3xl"
               >
-                Choose your exam stage.
+                Choose your exam level
               </h2>
-              <p className="text-base text-ink-muted">
-                Explore groups and paper structures across CSEET, Executive, and
-                Professional.
+              <p className="text-sm text-ink-muted sm:text-base">
+                Jump straight into published papers and chapters for your stage.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              {courses.map((course) => {
+                const counts = courseCounts.get(course.id) ?? {
+                  papers: 0,
+                  chapters: 0,
+                  notes: 0,
+                  questions: 0,
+                  lectures: 0,
+                };
+                return (
+                  <Link
+                    key={course.id}
+                    href={`/courses/${course.slug}`}
+                    className="group flex flex-col justify-between gap-5 rounded-3xl border border-border bg-surface p-6 transition-colors hover:border-primary/40 hover:bg-surface-muted/50"
+                  >
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-primary-soft text-primary-text transition-colors group-hover:bg-primary group-hover:text-white">
+                          <CourseIcon slug={course.slug} className="h-5 w-5" />
+                        </span>
+                        <Badge tone="neutral">{course.stage_label}</Badge>
+                      </div>
+                      <div className="space-y-1">
+                        <h3 className="text-2xl font-bold text-ink">
+                          {course.short_name}
+                        </h3>
+                        <p className="text-sm leading-relaxed text-ink-muted line-clamp-2">
+                          {course.summary}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="space-y-3 border-t border-border pt-4">
+                      <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs font-medium text-ink-muted tabular-nums">
+                        {counts.papers > 0 && (
+                          <span>
+                            <strong className="text-ink">{counts.papers}</strong>{" "}
+                            {counts.papers === 1 ? "paper" : "papers"}
+                          </span>
+                        )}
+                        {counts.chapters > 0 && (
+                          <span>
+                            <strong className="text-ink">{counts.chapters}</strong>{" "}
+                            {counts.chapters === 1 ? "chapter" : "chapters"}
+                          </span>
+                        )}
+                        {counts.notes > 0 && (
+                          <span>
+                            <strong className="text-ink">{counts.notes}</strong>{" "}
+                            {counts.notes === 1 ? "note" : "notes"}
+                          </span>
+                        )}
+                        {counts.questions > 0 && (
+                          <span>
+                            <strong className="text-ink">{counts.questions}</strong>{" "}
+                            {counts.questions === 1 ? "question" : "questions"}
+                          </span>
+                        )}
+                        {counts.lectures > 0 && (
+                          <span>
+                            <strong className="text-ink">{counts.lectures}</strong>{" "}
+                            {counts.lectures === 1 ? "lecture" : "lectures"}
+                          </span>
+                        )}
+                      </div>
+                      <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary-text">
+                        Explore {course.short_name}
+                        <ArrowRight
+                          className="h-4 w-4 transition-transform group-hover:translate-x-1"
+                          aria-hidden="true"
+                        />
+                      </span>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </Container>
+        </section>
+      )}
+
+      {/* 3. Subjects with real counts of chapters, notes, questions & lectures */}
+      {coursesWithPapers.length > 0 && (
+        <section
+          aria-labelledby="subjects-heading"
+          className="border-t border-border bg-surface-muted/55 py-14 md:py-18"
+        >
+          <Container className="space-y-10">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+              <div className="max-w-2xl space-y-2">
+                <h2
+                  id="subjects-heading"
+                  className="text-2xl font-bold tracking-tight text-ink sm:text-3xl"
+                >
+                  Published subjects
+                </h2>
+                <p className="text-sm text-ink-muted sm:text-base">
+                  Real counts of published chapters, notes, questions, and
+                  lectures per paper.
+                </p>
+              </div>
+              <Link
+                href="/courses"
+                className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-primary-text hover:underline"
+              >
+                All courses
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </div>
+
+            <div className="space-y-8">
+              {coursesWithPapers.map(({ course, papers: cPapers }) => (
+                <div key={course.id} className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-lg font-bold text-ink">
+                      {course.short_name}
+                    </h3>
+                    <Link
+                      href={`/courses/${course.slug}`}
+                      className="text-xs font-semibold text-primary-text hover:underline"
+                    >
+                      View syllabus
+                    </Link>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {cPapers.map((p) => {
+                      const chCount = chaptersByPaper.get(p.id) ?? 0;
+                      const nCount = notesByPaper.get(p.id) ?? 0;
+                      const qCount = questionsByPaper.get(p.id) ?? 0;
+                      const lCount = lecturesByPaper.get(p.id) ?? 0;
+
+                      return (
+                        <Link
+                          key={p.id}
+                          href={`/courses/${course.slug}/${p.slug}`}
+                          className="group flex flex-col justify-between gap-3 rounded-2xl border border-border bg-surface p-4 transition-colors hover:border-primary/40 hover:bg-surface-muted/40"
+                        >
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono text-xs font-bold text-primary-text tabular-nums">
+                                {p.code}
+                              </span>
+                              {p.paper_type === "elective" && (
+                                <Badge tone="primary">Elective</Badge>
+                              )}
+                            </div>
+                            <p className="text-sm font-bold text-ink leading-snug group-hover:text-primary-text">
+                              {p.title}
+                            </p>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-2.5 text-[11px] font-medium text-ink-muted tabular-nums">
+                            <span className="inline-flex items-center gap-1">
+                              <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                              {chCount} {chCount === 1 ? "chapter" : "chapters"}
+                            </span>
+                            {nCount > 0 && (
+                              <span className="inline-flex items-center gap-1 text-primary-text">
+                                <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                                {nCount} {nCount === 1 ? "note" : "notes"}
+                              </span>
+                            )}
+                            {qCount > 0 && (
+                              <span className="inline-flex items-center gap-1 text-accent-text">
+                                <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                                {qCount} {qCount === 1 ? "Q" : "Qs"}
+                              </span>
+                            )}
+                            {lCount > 0 && (
+                              <span className="inline-flex items-center gap-1 text-success-text">
+                                <Video className="h-3.5 w-3.5" aria-hidden="true" />
+                                {lCount} {lCount === 1 ? "lec" : "lecs"}
+                              </span>
+                            )}
+                          </div>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Container>
+        </section>
+      )}
+
+      {/* 4. Recently added content (hidden when empty) */}
+      {topRecent.length > 0 && (
+        <section
+          aria-labelledby="recent-heading"
+          className="border-t border-border py-14 md:py-18"
+        >
+          <Container className="space-y-6">
+            <div className="max-w-2xl space-y-2">
+              <h2
+                id="recent-heading"
+                className="text-2xl font-bold tracking-tight text-ink sm:text-3xl"
+              >
+                Recently added
+              </h2>
+              <p className="text-sm text-ink-muted sm:text-base">
+                Latest published study notes, practice questions, formats, and
+                lectures.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {topRecent.map((item) => {
+                const Icon =
+                  item.kind === "Study note"
+                    ? FileText
+                    : item.kind === "Question"
+                      ? HelpCircle
+                      : item.kind === "Format"
+                        ? FileCode2
+                        : Video;
+                return (
+                  <Link
+                    key={item.id}
+                    href={item.href}
+                    className="group flex flex-col justify-between gap-3 rounded-2xl border border-border bg-surface p-5 transition-colors hover:border-primary/40 hover:bg-surface-muted/50"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-soft px-2.5 py-0.5 text-[11px] font-semibold text-primary-text">
+                          <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                          {item.kind}
+                        </span>
+                        <span className="text-[11px] text-ink-muted tabular-nums">
+                          {formatISTDate(item.updatedAt)}
+                        </span>
+                      </div>
+                      <h3 className="text-sm font-bold text-ink leading-snug group-hover:text-primary-text line-clamp-2">
+                        {item.title}
+                      </h3>
+                      <p className="text-xs text-ink-muted truncate">
+                        {item.subtitle}
+                      </p>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </Container>
+        </section>
+      )}
+
+      {/* 5. Compact study planner & calculator section */}
+      <section
+        id="planner"
+        aria-labelledby="planner-heading"
+        className="scroll-mt-20 border-t border-border bg-surface-muted/55 py-14 md:py-18"
+      >
+        <Container className="space-y-8">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div className="max-w-2xl space-y-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-primary-text">
+                <CalendarClock className="h-4 w-4" aria-hidden="true" />
+                Study planner
+              </span>
+              <h2
+                id="planner-heading"
+                className="text-2xl font-bold tracking-tight text-ink sm:text-3xl"
+              >
+                How many hours a day do you need?
+              </h2>
+              <p className="text-sm text-ink-muted sm:text-base">
+                Estimate your daily target with a protected revision buffer, or
+                sign in to save your subjects and track days left to your exam.
               </p>
             </div>
             <Link
-              href="/courses"
-              className="inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold text-primary-text hover:underline"
+              href="/login"
+              className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-border-strong bg-surface px-4 text-sm font-semibold text-ink hover:bg-surface-muted"
             >
-              Compare all levels
+              Save my plan
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
           </div>
 
-          <div className="divide-y divide-border overflow-hidden rounded-3xl border border-border bg-surface">
-            {displayCourses.map((course) => (
-              <Link
-                key={course.slug}
-                href={`/courses/${course.slug}`}
-                className="group flex flex-col gap-4 p-6 transition-colors hover:bg-surface-muted/70 sm:flex-row sm:items-center sm:justify-between sm:p-8"
-              >
-                <div className="flex items-start gap-4">
-                  <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-border bg-bg text-primary-text transition-colors group-hover:bg-primary group-hover:text-white group-hover:border-primary">
-                    <CourseIcon slug={course.slug} className="h-5 w-5" />
-                  </span>
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-display text-xs font-bold tracking-wider text-ink-muted tabular-nums">
-                        0{course.order}
-                      </span>
-                      <h3 className="text-xl font-bold text-ink sm:text-2xl">
-                        {course.short_name}
-                      </h3>
-                      <Badge tone="neutral">{course.stage_label}</Badge>
-                    </div>
-                    <p className="max-w-xl text-sm leading-relaxed text-ink-muted">
-                      {course.summary}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex shrink-0 flex-col items-start gap-1.5 pl-16 sm:items-end sm:pl-0">
-                  <span className="text-xs font-semibold text-accent-text whitespace-nowrap">
-                    Syllabus being added
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary-text whitespace-nowrap">
-                    View papers
-                    <ArrowRight
-                      className="h-4 w-4 transition-transform group-hover:translate-x-1"
-                      aria-hidden="true"
-                    />
-                  </span>
-                </div>
-              </Link>
-            ))}
-          </div>
+          <TargetCalculator />
         </Container>
-      </section>
-
-      {/* 7. Share your notes */}
-      <section
-        id="contribute"
-        aria-labelledby="contribute-heading"
-        className="border-y border-border bg-surface-muted/65 py-16 md:py-24"
-      >
-        <Container>
-          <div className="max-w-2xl space-y-3">
-            <p className="text-xs font-semibold uppercase tracking-wider text-primary-text">
-              Contribution flow
-            </p>
-            <h2
-              id="contribute-heading"
-              className="text-3xl font-bold tracking-tight text-ink sm:text-4xl"
-            >
-              Share your notes, properly credited.
-            </h2>
-            <p className="text-base text-ink-muted">
-              Every note or video link will be reviewed in three steps before
-              appearing on the site.
-            </p>
-          </div>
-
-          <ol className="mt-10 grid grid-cols-1 gap-5 md:grid-cols-3">
-            <li className="rounded-3xl border border-border bg-surface p-6 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-primary-soft text-primary-text">
-                  <Upload className="h-5 w-5" aria-hidden="true" />
-                </span>
-                <span className="font-display text-xs font-bold text-ink-muted">
-                  01
-                </span>
-              </div>
-              <h3 className="text-lg font-bold text-ink">Submit</h3>
-              <p className="text-sm leading-relaxed text-ink-muted">
-                Pick a chapter, upload your own PDF or link a permitted source,
-                and confirm ownership.
-              </p>
-            </li>
-
-            <li className="rounded-3xl border border-border bg-surface p-6 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent-text">
-                  <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-                </span>
-                <span className="font-display text-xs font-bold text-ink-muted">
-                  02
-                </span>
-              </div>
-              <h3 className="text-lg font-bold text-ink">Admin review</h3>
-              <p className="text-sm leading-relaxed text-ink-muted">
-                Pending files will stay private while an admin checks source,
-                accuracy, and duplicates.
-              </p>
-            </li>
-
-            <li className="rounded-3xl border border-border bg-surface p-6 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-success-soft text-success-text">
-                  <FileCheck2 className="h-5 w-5" aria-hidden="true" />
-                </span>
-                <span className="font-display text-xs font-bold text-ink-muted">
-                  03
-                </span>
-              </div>
-              <h3 className="text-lg font-bold text-ink">
-                Published with your name
-              </h3>
-              <p className="text-sm leading-relaxed text-ink-muted">
-                Approved resources will be listed under the chapter with credit
-                to the contributor.
-              </p>
-            </li>
-          </ol>
-
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-5 py-4 text-sm text-ink-muted">
-            <p className="flex items-center gap-2">
-              <CheckCircle2
-                className="h-4 w-4 shrink-0 text-success-text"
-                aria-hidden="true"
-              />
-              <span>Reported items are hidden while we review them.</span>
-            </p>
-            <Link
-              href="/copyright"
-              className="font-semibold text-primary-text hover:underline"
-            >
-              Copyright &amp; takedown info
-            </Link>
-          </div>
-        </Container>
-      </section>
-
-      {/* 8. FAQ */}
-      <section
-        id="faq"
-        aria-labelledby="faq-heading"
-        className="py-16 md:py-24"
-      >
-        <Container>
-          <div className="mx-auto max-w-3xl space-y-8">
-            <div className="space-y-3 text-center">
-              <h2
-                id="faq-heading"
-                className="text-3xl font-bold tracking-tight text-ink sm:text-4xl"
-              >
-                Common questions
-              </h2>
-            </div>
-            <FaqAccordion items={FAQ_ITEMS} />
-          </div>
-        </Container>
-      </section>
-
-      {/* Final CTA */}
-      <section className="px-4 pb-16 sm:px-6 md:pb-24">
-        <div className="mx-auto max-w-6xl rounded-[2rem] border border-border bg-cta-bg px-6 py-14 text-center text-cta-text sm:px-10 md:py-20">
-          <div className="mx-auto max-w-2xl space-y-5">
-            <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
-              Follow the path as CS Path takes shape.
-            </h2>
-            <p className="text-base leading-relaxed text-cta-muted sm:text-lg">
-              Test your daily study target above or browse the three CS exam
-              levels.
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-              <ButtonLink href="/#calculator" variant="inverted">
-                Try the calculator
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </ButtonLink>
-              <Link
-                href="/courses"
-                className="inline-flex h-11 items-center justify-center rounded-xl border border-white/25 px-5 text-sm font-semibold text-cta-text transition-colors hover:bg-white/10"
-              >
-                Browse courses
-              </Link>
-            </div>
-          </div>
-        </div>
       </section>
     </>
   );

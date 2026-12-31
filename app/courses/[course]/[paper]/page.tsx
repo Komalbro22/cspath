@@ -126,7 +126,7 @@ export default async function PaperChaptersPage({ params }: PageProps) {
               {chapterList.map((ch, idx) => (
                 <li key={ch.id}>
                   <Link
-                    href={`/chapters/${ch.id}`}
+                    href={`/courses/${course.slug}/${paper.slug}/${ch.slug}`}
                     className="flex flex-col gap-3 px-6 py-4 transition-colors hover:bg-surface-muted/40 sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="flex items-start gap-3.5 min-w-0">

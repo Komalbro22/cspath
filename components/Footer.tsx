@@ -78,6 +78,22 @@ export function Footer() {
               </li>
               <li>
                 <Link
+                  href="/notes"
+                  className="text-ink hover:text-primary-text transition-colors"
+                >
+                  Study notes
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/questions"
+                  className="text-ink hover:text-primary-text transition-colors"
+                >
+                  Questions
+                </Link>
+              </li>
+              <li>
+                <Link
                   href="/about"
                   className="text-ink hover:text-primary-text transition-colors"
                 >

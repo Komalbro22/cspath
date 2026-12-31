@@ -165,6 +165,53 @@ export type AdminLogRow = {
   created_at: string;
 };
 
+export type StudyNoteRow = {
+  id: string;
+  chapter_id: string;
+  title: string;
+  summary: string;
+  sanitized_html: string;
+  published: boolean;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ChapterQuestionRow = {
+  id: string;
+  chapter_id: string;
+  question_html: string;
+  answer_html: string;
+  source: string;
+  attempt: string;
+  sort_order: number;
+  published: boolean;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ChapterFormatRow = {
+  id: string;
+  chapter_id: string;
+  title: string;
+  summary: string;
+  sanitized_html: string;
+  sort_order: number;
+  published: boolean;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ChapterSlugRedirectRow = {
+  id: string;
+  paper_id: string;
+  old_slug: string;
+  chapter_id: string;
+  created_at: string;
+};
+
 export type StudentGroupRow = {
   user_id: string;
   group_number: 1 | 2;
@@ -500,6 +547,87 @@ export type Database = {
         };
         Relationships: [];
       };
+      study_notes: {
+        Row: StudyNoteRow;
+        Insert: {
+          id?: string;
+          chapter_id: string;
+          title: string;
+          summary?: string;
+          sanitized_html: string;
+          published?: boolean;
+          updated_by?: string | null;
+        };
+        Update: {
+          title?: string;
+          summary?: string;
+          sanitized_html?: string;
+          published?: boolean;
+          updated_by?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      chapter_questions: {
+        Row: ChapterQuestionRow;
+        Insert: {
+          id?: string;
+          chapter_id: string;
+          question_html: string;
+          answer_html: string;
+          source?: string;
+          attempt?: string;
+          sort_order?: number;
+          published?: boolean;
+          updated_by?: string | null;
+        };
+        Update: {
+          question_html?: string;
+          answer_html?: string;
+          source?: string;
+          attempt?: string;
+          sort_order?: number;
+          published?: boolean;
+          updated_by?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      chapter_formats: {
+        Row: ChapterFormatRow;
+        Insert: {
+          id?: string;
+          chapter_id: string;
+          title: string;
+          summary?: string;
+          sanitized_html: string;
+          sort_order?: number;
+          published?: boolean;
+          updated_by?: string | null;
+        };
+        Update: {
+          title?: string;
+          summary?: string;
+          sanitized_html?: string;
+          sort_order?: number;
+          published?: boolean;
+          updated_by?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      chapter_slug_redirects: {
+        Row: ChapterSlugRedirectRow;
+        Insert: {
+          paper_id: string;
+          old_slug: string;
+          chapter_id: string;
+        };
+        Update: {
+          chapter_id?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -681,6 +809,16 @@ export type Database = {
           p_publish_immediately?: boolean;
         };
         Returns: string;
+      };
+      admin_update_chapter_slug: {
+        Args: {
+          p_chapter_id: string;
+          p_title: string;
+          p_new_slug: string;
+          p_effort_hours: number;
+          p_weightage: number;
+        };
+        Returns: Json;
       };
     };
     Enums: {

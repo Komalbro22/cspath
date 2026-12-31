@@ -76,7 +76,14 @@ function revalidateAll(extraPaths: string[] = []) {
 /* ============================ REORDER RPC ============================ */
 
 export async function swapOrderAction(
-  table: "courses" | "papers" | "chapters" | "lectures" | "notes",
+  table:
+    | "courses"
+    | "papers"
+    | "chapters"
+    | "lectures"
+    | "notes"
+    | "chapter_questions"
+    | "chapter_formats",
   idA: string,
   idB: string,
   revalidatePaths: string[] = []

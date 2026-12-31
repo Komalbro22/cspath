@@ -11,7 +11,7 @@ values
     'CS Executive Entrance Test',
     'CSEET',
     'Entry level',
-    'The entrance stage before CS Executive. Planned support covers paper checklists, weighted study hours, and revision spacing.',
+    'Entry stage covering communication, accounting, economics, and business laws.',
     1,
     true
   ),
@@ -20,7 +20,7 @@ values
     'CS Executive Programme',
     'Executive',
     'Intermediate level',
-    'Two groups bridging legal fundamentals and corporate practice. Planned to help balance law-heavy reading with practical revision.',
+    'Two groups covering company, securities, tax, labour, and commercial laws.',
     2,
     true
   ),
@@ -29,7 +29,7 @@ values
     'CS Professional Programme',
     'Professional',
     'Final level',
-    'Final stage with governance, drafting, compliance, finance, restructuring, and two electives. Planned as the first fully filled syllabus.',
+    'Final stage covering governance, drafting, compliance, finance, and electives.',
     3,
     true
   )
