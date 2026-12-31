@@ -110,6 +110,7 @@ export async function createCourseAction(formData: FormData): Promise<ActionResu
     const summary = String(formData.get("summary") ?? "").trim();
     const slug = slugify(String(formData.get("slug") ?? "") || short_name || name);
     const published = formData.get("published") === "on";
+    const has_groups = formData.get("has_groups") !== "off";
 
     if (!name || !short_name || !stage_label || !slug) {
       return { error: "Name, short name, stage label, and valid slug are required." };
@@ -130,6 +131,7 @@ export async function createCourseAction(formData: FormData): Promise<ActionResu
       slug,
       sort_order: (last?.sort_order ?? 0) + 1,
       published,
+      has_groups,
     });
 
     if (error) return { error: formatDbError(error, "course") };
@@ -187,6 +189,32 @@ export async function toggleCoursePublishedAction(
     return { ok: true, message: nextPublished ? "Course published." : "Course moved to draft." };
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Could not update status." };
+  }
+}
+
+export async function toggleCourseHasGroupsAction(
+  id: string,
+  nextHasGroups: boolean
+): Promise<ActionResult> {
+  try {
+    const { supabase } = await requireAdmin();
+    if (!isUuid(id)) return { error: "Invalid course ID." };
+
+    const { error } = await supabase
+      .from("courses")
+      .update({ has_groups: nextHasGroups })
+      .eq("id", id);
+
+    if (error) return { error: formatDbError(error) };
+    revalidateAll([`/admin/courses/${id}`]);
+    return {
+      ok: true,
+      message: nextHasGroups
+        ? "Groups enabled (Group 1 / Group 2)."
+        : "Groups disabled — course shows subjects only.",
+    };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Could not update group setting." };
   }
 }
 

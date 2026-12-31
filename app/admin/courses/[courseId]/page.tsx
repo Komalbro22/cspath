@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { AdminActionForm } from "@/components/AdminActionForm";
 import { Breadcrumbs, PublishSwitch } from "@/components/admin/AdminPrimitives";
 import { CourseDetailClient } from "@/components/admin/CourseDetailClient";
+import { CourseGroupsSwitch } from "@/components/admin/CourseGroupsSwitch";
 import { PaperForm } from "@/components/admin/PaperForm";
 import {
   createElectiveSlotAction,
@@ -40,6 +41,8 @@ export default async function AdminCourseDetailPage({
 
   if (!course) notFound();
 
+  const hasGroups = course.has_groups !== false;
+
   const chapterCounts: Record<string, number> = {};
   for (const ch of chapters ?? []) {
     chapterCounts[ch.paper_id] = (chapterCounts[ch.paper_id] ?? 0) + 1;
@@ -62,14 +65,21 @@ export default async function AdminCourseDetailPage({
             7.2 generate automatically).
           </p>
         </div>
-        <PublishSwitch
-          published={course.published}
-          label={`Publish status for ${course.name}`}
-          onToggle={async (next) => {
-            "use server";
-            return toggleCoursePublishedAction(course.id, next);
-          }}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <CourseGroupsSwitch
+            courseId={course.id}
+            courseName={course.name}
+            hasGroups={hasGroups}
+          />
+          <PublishSwitch
+            published={course.published}
+            label={`Publish status for ${course.name}`}
+            onToggle={async (next) => {
+              "use server";
+              return toggleCoursePublishedAction(course.id, next);
+            }}
+          />
+        </div>
       </div>
 
       {/* Add Paper */}
@@ -80,6 +90,7 @@ export default async function AdminCourseDetailPage({
         <div className="pt-4">
           <PaperForm
             courseId={course.id}
+            hasGroups={hasGroups}
             slots={slots ?? []}
             action={createPaperAction}
             submitLabel="Add paper"
@@ -100,14 +111,18 @@ export default async function AdminCourseDetailPage({
             resetOnSuccess
           >
             <input type="hidden" name="course_id" value={course.id} />
-            <div className="grid gap-3 sm:grid-cols-3">
-              <select
-                name="group_number"
-                className="h-10 rounded-xl border border-border-strong bg-bg px-3 text-sm text-ink"
-              >
-                <option value={1}>Group 1</option>
-                <option value={2}>Group 2</option>
-              </select>
+            <div className={`grid gap-3 ${hasGroups ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+              {hasGroups ? (
+                <select
+                  name="group_number"
+                  className="h-10 rounded-xl border border-border-strong bg-bg px-3 text-sm text-ink"
+                >
+                  <option value={1}>Group 1</option>
+                  <option value={2}>Group 2</option>
+                </select>
+              ) : (
+                <input type="hidden" name="group_number" value="1" />
+              )}
               <input
                 name="paper_number"
                 type="number"
@@ -132,6 +147,7 @@ export default async function AdminCourseDetailPage({
       <CourseDetailClient
         courseId={course.id}
         courseName={course.name}
+        hasGroups={hasGroups}
         slots={slots ?? []}
         papers={papers ?? []}
         chapterCounts={chapterCounts}

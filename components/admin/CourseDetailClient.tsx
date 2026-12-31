@@ -23,12 +23,14 @@ import type { ElectiveSlotRow, PaperRow } from "@/lib/supabase/types";
 export function CourseDetailClient({
   courseId,
   courseName,
+  hasGroups = true,
   slots,
   papers,
   chapterCounts,
 }: {
   courseId: string;
   courseName: string;
+  hasGroups?: boolean;
   slots: ElectiveSlotRow[];
   papers: PaperRow[];
   chapterCounts: Record<string, number>;
@@ -40,21 +42,26 @@ export function CourseDetailClient({
   const match = (p: PaperRow) =>
     !q || p.title.toLowerCase().includes(q) || p.code.toLowerCase().includes(q);
 
-  const renderGroup = (groupNum: 1 | 2) => {
+  const renderGroup = (groupNum: 1 | 2 | "all") => {
     const compulsory = papers
-      .filter((p) => p.group_number === groupNum && p.paper_type === "compulsory")
-      .sort((a, b) => a.sort_order - b.sort_order);
+      .filter(
+        (p) =>
+          (groupNum === "all" || p.group_number === groupNum) &&
+          p.paper_type === "compulsory"
+      )
+      .sort((a, b) => a.sort_order - b.sort_order || a.paper_number - b.paper_number);
 
     const groupSlots = slots
-      .filter((s) => s.group_number === groupNum)
+      .filter((s) => groupNum === "all" || s.group_number === groupNum)
       .sort((a, b) => a.paper_number - b.paper_number);
 
     const visibleComp = compulsory.filter(match);
+    const heading = groupNum === "all" ? "Subjects" : `Group ${groupNum}`;
 
     return (
       <section className="rounded-3xl border border-border bg-surface p-5 space-y-5">
         <div className="flex items-center justify-between border-b border-border pb-3">
-          <h2 className="text-xl font-bold text-ink">Group {groupNum}</h2>
+          <h2 className="text-xl font-bold text-ink">{heading}</h2>
           <span className="text-xs font-semibold text-ink-muted tabular-nums">
             {compulsory.length} compulsory · {groupSlots.length}{" "}
             {groupSlots.length === 1 ? "slot" : "slots"}
@@ -150,6 +157,7 @@ export function CourseDetailClient({
                       <PaperForm
                         key={paper.updated_at}
                         courseId={courseId}
+                        hasGroups={hasGroups}
                         slots={slots}
                         existingPaper={paper}
                         action={updatePaperAction}
@@ -170,7 +178,9 @@ export function CourseDetailClient({
           </h3>
           {groupSlots.length === 0 ? (
             <p className="rounded-xl border border-dashed border-border bg-bg p-4 text-xs text-ink-muted">
-              No elective slots in Group {groupNum}.
+              {groupNum === "all"
+                ? "No elective slots added for this course."
+                : `No elective slots in Group ${groupNum}.`}
             </p>
           ) : (
             groupSlots.map((slot) => {
@@ -285,10 +295,14 @@ export function CourseDetailClient({
         </button>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        {renderGroup(1)}
-        {renderGroup(2)}
-      </div>
+      {hasGroups ? (
+        <div className="grid gap-6 lg:grid-cols-2">
+          {renderGroup(1)}
+          {renderGroup(2)}
+        </div>
+      ) : (
+        renderGroup("all")
+      )}
 
       {/* Preview as student modal */}
       {previewOpen && (
@@ -318,16 +332,27 @@ export function CourseDetailClient({
               </button>
             </div>
 
-            {([1, 2] as const).map((g) => {
+            {(hasGroups ? ([1, 2] as const) : (["all"] as const)).map((g) => {
               const pubComp = papers.filter(
-                (p) => p.group_number === g && p.paper_type === "compulsory" && p.published
+                (p) =>
+                  (g === "all" || p.group_number === g) &&
+                  p.paper_type === "compulsory" &&
+                  p.published
               );
-              const gSlots = slots.filter((s) => s.group_number === g);
+              const gSlots = slots.filter(
+                (s) => g === "all" || s.group_number === g
+              );
               return (
-                <div key={g} className="space-y-2.5">
-                  <h4 className="text-sm font-bold text-ink">Group {g}</h4>
+                <div key={String(g)} className="space-y-2.5">
+                  <h4 className="text-sm font-bold text-ink">
+                    {g === "all" ? "Subjects" : `Group ${g}`}
+                  </h4>
                   {pubComp.length === 0 && gSlots.length === 0 ? (
-                    <p className="text-xs text-ink-muted">Nothing published in Group {g}.</p>
+                    <p className="text-xs text-ink-muted">
+                      {g === "all"
+                        ? "Nothing published yet."
+                        : `Nothing published in Group ${g}.`}
+                    </p>
                   ) : (
                     <ul className="space-y-1.5 text-sm">
                       {pubComp.map((p) => (

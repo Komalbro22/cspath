@@ -408,7 +408,9 @@ export default async function DashboardPage({
                 >
                   <div>
                     <p className="text-xs font-semibold text-ink-muted">
-                      Group {paper.group_number} · Paper {paper.code}
+                      {courseRes.data?.has_groups === false
+                        ? `Paper ${paper.code}`
+                        : `Group ${paper.group_number} · Paper ${paper.code}`}
                       {paper.paper_type === "elective" ? " · Elective" : ""}
                     </p>
                     {courseRes.data ? (

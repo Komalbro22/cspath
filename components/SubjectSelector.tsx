@@ -112,24 +112,38 @@ export function SubjectSelector({
   const [isPending, startTransition] = useTransition();
 
   const selectedCourse = courses.find((c) => c.id === courseId);
+  const hasGroups = selectedCourse ? selectedCourse.has_groups !== false : true;
+  const effectiveGroups: (1 | 2)[] = hasGroups ? groups : [1];
+  const visibleSteps = hasGroups
+    ? STEPS
+    : [
+        { id: 1, title: "Course" },
+        { id: 3, title: "Subjects" },
+        { id: 4, title: "Electives" },
+        { id: 5, title: "Summary" },
+      ];
   const isSelectedCourseReady = courseId ? readySet.has(courseId) : false;
   const compulsoryPapers = papers
     .filter(
       (p) =>
         p.course_id === courseId &&
         p.paper_type === "compulsory" &&
-        groups.includes(p.group_number)
+        effectiveGroups.includes(p.group_number)
     )
     .sort((a, b) => a.group_number - b.group_number || a.sort_order - b.sort_order);
 
   const courseSlots = slots
-    .filter((s) => s.course_id === courseId && groups.includes(s.group_number))
+    .filter((s) => s.course_id === courseId && effectiveGroups.includes(s.group_number))
     .sort((a, b) => a.group_number - b.group_number || a.paper_number - b.paper_number);
 
   const courseAttempts = attempts.filter((a) => a.course_id === courseId);
 
   const handleCourseChange = (nextCourseId: string) => {
     setCourseId(nextCourseId);
+    const nextCourse = courses.find((c) => c.id === nextCourseId);
+    if (nextCourse?.has_groups === false) {
+      setGroups([1]);
+    }
     setCompRemovals({});
     setElectiveChoices({});
     setAttemptId("");
@@ -176,7 +190,7 @@ export function SubjectSelector({
     if (targetStep >= 2 && !isSelectedCourseReady) {
       return "This course is coming soon (needs published papers, chapters, and an upcoming exam attempt).";
     }
-    if (targetStep >= 3 && groups.length === 0) {
+    if (hasGroups && targetStep >= 3 && groups.length === 0) {
       return "Choose Group 1, Group 2, or both.";
     }
     if (targetStep >= 5) {
@@ -199,15 +213,16 @@ export function SubjectSelector({
   };
 
   const goToStep = (next: number) => {
-    if (next > step) {
-      const msg = validateStep(next);
+    const resolved = !hasGroups && next === 2 ? (step < 2 ? 3 : 1) : next;
+    if (resolved > step) {
+      const msg = validateStep(resolved);
       if (msg) {
         setError(msg);
         return;
       }
     }
     setError(null);
-    setStep(next);
+    setStep(resolved);
   };
 
   const handleSave = () => {
@@ -253,7 +268,7 @@ export function SubjectSelector({
       const res = await saveStudentSubjectsAction({
         fullName,
         courseId,
-        groups,
+        groups: effectiveGroups,
         attemptId: attemptId || null,
         dailyHours,
         compulsoryRemovals: compulsoryRemovalList,
@@ -316,7 +331,7 @@ export function SubjectSelector({
         aria-label="Setup steps"
         className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface p-2"
       >
-        {STEPS.map((s) => {
+        {visibleSteps.map((s, idx) => {
           const active = s.id === step;
           const done = s.id < step;
           return (
@@ -332,7 +347,7 @@ export function SubjectSelector({
                     : "text-ink-muted hover:bg-surface-muted"
                 }`}
               >
-                <span className="tabular-nums">{s.id}</span>
+                <span className="tabular-nums">{idx + 1}</span>
                 <span className="hidden sm:inline">{s.title}</span>
               </button>
             </li>
@@ -502,11 +517,12 @@ export function SubjectSelector({
           <div className="space-y-5">
             <div className="space-y-1">
               <h2 className="text-xl font-bold text-ink">
-                3. Compulsory papers
+                {hasGroups ? "3. Compulsory papers" : "2. Subjects"}
               </h2>
               <p className="text-sm text-ink-muted">
-                Compulsory papers are preselected. Remove any paper with a
-                reason—progress is kept and you can restore it anytime.
+                {hasGroups
+                  ? "Compulsory papers are preselected. Remove any paper with a reason—progress is kept and you can restore it anytime."
+                  : "Subjects are preselected. Remove any subject with a reason—progress is kept and you can restore it anytime."}
               </p>
             </div>
 
@@ -532,7 +548,9 @@ export function SubjectSelector({
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                         <div className="space-y-0.5">
                           <p className="text-xs font-semibold text-ink-muted">
-                            Group {paper.group_number} · Paper {paper.code}
+                            {hasGroups
+                              ? `Group ${paper.group_number} · Paper ${paper.code}`
+                              : `Paper ${paper.code}`}
                           </p>
                           <p
                             className={`text-sm font-bold ${
@@ -633,7 +651,7 @@ export function SubjectSelector({
                     className="space-y-3 rounded-2xl border border-border bg-bg p-4 sm:p-5"
                   >
                     <legend className="text-sm font-bold text-ink">
-                      Group {slot.group_number} · Paper {slot.paper_number} (
+                      {hasGroups ? `Group ${slot.group_number} · ` : ""}Paper {slot.paper_number} (
                       {slot.label})
                     </legend>
 

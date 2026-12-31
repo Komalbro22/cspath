@@ -72,10 +72,23 @@ export default async function AdminCoursesPage() {
               placeholder="Short summary shown on public pages"
               className="w-full rounded-xl border border-border-strong bg-bg px-3 py-2 text-sm text-ink"
             />
-            <label className="inline-flex items-center gap-2 text-sm text-ink">
-              <input type="checkbox" name="published" className="h-4 w-4 accent-primary" />
-              Publish immediately
-            </label>
+            <div className="flex flex-wrap items-center gap-4">
+              <label className="inline-flex items-center gap-2 text-sm text-ink">
+                <input type="checkbox" name="published" className="h-4 w-4 accent-primary" />
+                Publish immediately
+              </label>
+              <label className="inline-flex items-center gap-2 text-sm text-ink">
+                <span className="text-xs font-semibold text-ink-muted">Structure:</span>
+                <select
+                  name="has_groups"
+                  defaultValue="on"
+                  className="h-9 rounded-xl border border-border-strong bg-bg px-3 text-xs font-semibold text-ink"
+                >
+                  <option value="on">Groups (Group 1 / Group 2)</option>
+                  <option value="off">Subjects only (no groups)</option>
+                </select>
+              </label>
+            </div>
           </AdminActionForm>
         </div>
       </details>

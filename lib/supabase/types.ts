@@ -13,6 +13,7 @@ export type CourseRow = {
   summary: string;
   sort_order: number;
   published: boolean;
+  has_groups?: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -210,6 +211,7 @@ export type Database = {
           summary?: string;
           sort_order?: number;
           published?: boolean;
+          has_groups?: boolean;
           created_at?: string;
           updated_at?: string;
         };
@@ -221,6 +223,7 @@ export type Database = {
           summary?: string;
           sort_order?: number;
           published?: boolean;
+          has_groups?: boolean;
           updated_at?: string;
         };
         Relationships: [];

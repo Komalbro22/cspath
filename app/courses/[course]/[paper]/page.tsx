@@ -50,7 +50,7 @@ export default async function PaperChaptersPage({ params }: PageProps) {
 
   const { data: course } = await supabase
     .from("courses")
-    .select("id, slug, name, short_name")
+    .select("id, slug, name, short_name, has_groups")
     .eq("slug", courseSlug)
     .eq("published", true)
     .maybeSingle();
@@ -84,7 +84,11 @@ export default async function PaperChaptersPage({ params }: PageProps) {
   return (
     <>
       <PageHeader
-        eyebrow={`${course.short_name} · ${paper.group_name} · Paper ${paper.code}`}
+        eyebrow={
+          course.has_groups === false
+            ? `${course.short_name} · Paper ${paper.code}`
+            : `${course.short_name} · ${paper.group_name} · Paper ${paper.code}`
+        }
         title={paper.title}
         description={
           chapterList.length > 0

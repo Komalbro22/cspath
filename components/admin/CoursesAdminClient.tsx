@@ -81,6 +81,7 @@ export function CoursesAdminClient({
                   <p className="text-xs text-ink-muted">
                     /{course.slug} · {course.stage_label} · {pCount}{" "}
                     {pCount === 1 ? "paper" : "papers"}
+                    {course.has_groups === false ? " · Subjects only (no groups)" : ""}
                   </p>
                 </div>
 

@@ -41,14 +41,20 @@ export default async function CourseDetailPage({ params }: PageProps) {
     notFound();
   }
 
-  // Group published papers by group_name in order of appearance
-  const groupMap = new Map<string, PaperRow[]>();
-  for (const paper of papers) {
-    const existing = groupMap.get(paper.group_name) ?? [];
-    existing.push(paper);
-    groupMap.set(paper.group_name, existing);
+  // Group published papers by group_name unless course disables groups (e.g. CSEET).
+  const hasGroups = course?.has_groups !== false;
+  let groups: [string, PaperRow[]][] = [];
+  if (!hasGroups) {
+    groups = papers.length > 0 ? [["Subjects", papers]] : [];
+  } else {
+    const groupMap = new Map<string, PaperRow[]>();
+    for (const paper of papers) {
+      const existing = groupMap.get(paper.group_name) ?? [];
+      existing.push(paper);
+      groupMap.set(paper.group_name, existing);
+    }
+    groups = Array.from(groupMap.entries());
   }
-  const groups = Array.from(groupMap.entries());
 
   return (
     <>

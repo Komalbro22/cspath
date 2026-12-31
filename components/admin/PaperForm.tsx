@@ -7,6 +7,7 @@ import type { ElectiveSlotRow, PaperRow } from "@/lib/supabase/types";
 
 export function PaperForm({
   courseId,
+  hasGroups = true,
   slots,
   action,
   submitLabel,
@@ -14,6 +15,7 @@ export function PaperForm({
   resetOnSuccess = false,
 }: {
   courseId: string;
+  hasGroups?: boolean;
   slots: ElectiveSlotRow[];
   action: (formData: FormData) => Promise<ActionResult>;
   submitLabel: string;
@@ -83,20 +85,24 @@ export function PaperForm({
 
         {paperType === "compulsory" ? (
           <>
-            <div className="space-y-1">
-              <label className="block text-xs font-semibold text-ink-muted">
-                Group
-              </label>
-              <select
-                name="group_number"
-                value={groupNumber}
-                onChange={(e) => setGroupNumber(Number(e.target.value))}
-                className="h-10 w-full rounded-xl border border-border-strong bg-bg px-3 text-sm text-ink"
-              >
-                <option value={1}>Group 1</option>
-                <option value={2}>Group 2</option>
-              </select>
-            </div>
+            {hasGroups ? (
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-ink-muted">
+                  Group
+                </label>
+                <select
+                  name="group_number"
+                  value={groupNumber}
+                  onChange={(e) => setGroupNumber(Number(e.target.value))}
+                  className="h-10 w-full rounded-xl border border-border-strong bg-bg px-3 text-sm text-ink"
+                >
+                  <option value={1}>Group 1</option>
+                  <option value={2}>Group 2</option>
+                </select>
+              </div>
+            ) : (
+              <input type="hidden" name="group_number" value={existingPaper?.group_number ?? 1} />
+            )}
             <div className="space-y-1">
               <label className="block text-xs font-semibold text-ink-muted">
                 Paper number
@@ -128,7 +134,7 @@ export function PaperForm({
               >
                 {slots.map((slot) => (
                   <option key={slot.id} value={slot.id}>
-                    Group {slot.group_number} · Paper {slot.paper_number} ({slot.label})
+                    {hasGroups ? `Group ${slot.group_number} · ` : ""}Paper {slot.paper_number} ({slot.label})
                   </option>
                 ))}
               </select>
@@ -157,7 +163,7 @@ export function PaperForm({
           </span>
           <div className="flex h-10 items-center rounded-xl border border-border bg-surface-muted px-3 font-mono text-sm font-bold text-primary-text tabular-nums">
             {previewCode}
-            {paperType === "elective" && selectedSlot && (
+            {hasGroups && paperType === "elective" && selectedSlot && (
               <span className="ml-2 font-sans text-xs font-medium text-ink-muted">
                 (Group {selectedSlot.group_number})
               </span>
