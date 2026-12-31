@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
-import { ExternalLink } from "lucide-react";
+import { Download, ExternalLink, FileUp } from "lucide-react";
 import { AdminActionForm } from "@/components/AdminActionForm";
+import { AdminPdfUploadForm } from "@/components/admin/AdminPdfUploadForm";
+import { SubmissionReviewControls } from "@/components/admin/SubmissionReviewControls";
 import {
   Breadcrumbs,
   ConfirmDeleteButton,
@@ -8,6 +10,7 @@ import {
   PublishSwitch,
 } from "@/components/admin/AdminPrimitives";
 import { LectureForm } from "@/components/admin/LectureForm";
+import { formatBytes } from "@/lib/format";
 import {
   createLectureAction,
   createNoteAction,
@@ -32,6 +35,10 @@ export default async function AdminChapterContentPage({
   if (!isUuid(chapterId)) notFound();
 
   const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
   const { data: chapter } = await supabase
     .from("chapters")
     .select("*")
@@ -40,25 +47,32 @@ export default async function AdminChapterContentPage({
 
   if (!chapter) notFound();
 
-  const [{ data: paper }, { data: lectures }, { data: notes }] = await Promise.all([
-    supabase
-      .from("papers")
-      .select("id, course_id, code, title")
-      .eq("id", chapter.paper_id)
-      .maybeSingle(),
-    supabase
-      .from("lectures")
-      .select("*")
-      .eq("chapter_id", chapterId)
-      .order("sort_order", { ascending: true })
-      .order("created_at", { ascending: true }),
-    supabase
-      .from("notes")
-      .select("*")
-      .eq("chapter_id", chapterId)
-      .order("sort_order", { ascending: true })
-      .order("created_at", { ascending: true }),
-  ]);
+  const [{ data: paper }, { data: lectures }, { data: notes }, { data: pdfSubs }] =
+    await Promise.all([
+      supabase
+        .from("papers")
+        .select("id, course_id, code, title")
+        .eq("id", chapter.paper_id)
+        .maybeSingle(),
+      supabase
+        .from("lectures")
+        .select("*")
+        .eq("chapter_id", chapterId)
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: true }),
+      supabase
+        .from("notes")
+        .select("*")
+        .eq("chapter_id", chapterId)
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: true }),
+      supabase
+        .from("submissions")
+        .select("id, title, kind, source_url, original_filename, file_size_bytes, source_attribution, status, created_at")
+        .eq("chapter_id", chapterId)
+        .eq("kind", "pdf")
+        .order("created_at", { ascending: false }),
+    ]);
 
   const { data: course } = paper
     ? await supabase
@@ -70,6 +84,7 @@ export default async function AdminChapterContentPage({
 
   const lectureList = lectures ?? [];
   const noteList = notes ?? [];
+  const pdfList = pdfSubs ?? [];
 
   return (
     <div className="space-y-8">
@@ -253,10 +268,12 @@ export default async function AdminChapterContentPage({
               className="h-10 rounded-xl border border-border-strong bg-bg px-3 text-sm text-ink"
             />
           </div>
-          <label className="inline-flex items-center gap-2 text-sm text-ink">
-            <input type="checkbox" name="published" className="h-4 w-4 accent-primary" />
-            Publish immediately
-          </label>
+          <div className="block">
+            <label className="inline-flex items-center gap-2 text-sm text-ink">
+              <input type="checkbox" name="published" className="h-4 w-4 accent-primary" />
+              Publish immediately
+            </label>
+          </div>
         </AdminActionForm>
 
         {noteList.length === 0 ? (
@@ -370,6 +387,74 @@ export default async function AdminChapterContentPage({
                 </li>
               );
             })}
+          </ul>
+        )}
+      </section>
+
+      {/* Upload PDF directly (private bucket, served via 60s signed download URLs) */}
+      <section className="rounded-3xl border border-border bg-surface p-5 sm:p-6 space-y-5">
+        <div className="space-y-1">
+          <h2 className="flex items-center gap-2 text-xl font-bold text-ink">
+            <FileUp className="h-5 w-5 text-primary-text" aria-hidden="true" />
+            Upload PDF notes
+          </h2>
+          <p className="text-xs text-ink-muted">
+            PDFs (max 10 MB) are stored in the private{" "}
+            <code>submission-files</code> bucket and served to students via
+            short-lived signed Download links. Works on both draft and published
+            chapters.
+          </p>
+        </div>
+
+        {user && (
+          <AdminPdfUploadForm adminUserId={user.id} chapterId={chapter.id} />
+        )}
+
+        {pdfList.length === 0 ? (
+          <p className="rounded-2xl border border-dashed border-border bg-bg p-5 text-sm text-ink-muted">
+            No PDFs uploaded for this chapter yet.
+          </p>
+        ) : (
+          <ul className="space-y-3">
+            {pdfList.map((pdf) => (
+              <li
+                key={pdf.id}
+                className="flex flex-col gap-3 rounded-2xl border border-border bg-bg p-4 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-bold text-ink break-words">
+                      {pdf.title}
+                    </p>
+                    <span className="rounded-md bg-primary-soft px-1.5 py-0.5 text-[10px] font-bold uppercase text-primary-text">
+                      PDF · {formatBytes(pdf.file_size_bytes)}
+                    </span>
+                    <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[11px] font-semibold capitalize text-ink-muted">
+                      {pdf.status}
+                    </span>
+                  </div>
+                  {pdf.source_attribution && (
+                    <p className="text-xs text-ink-muted">
+                      Source: {pdf.source_attribution}
+                    </p>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <a
+                    href={`/api/submissions/${pdf.id}/file?download=1`}
+                    className="inline-flex h-8 items-center gap-1 rounded-lg bg-primary px-3 text-xs font-semibold text-white hover:bg-primary-hover"
+                  >
+                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                    Download
+                  </a>
+                  <SubmissionReviewControls
+                    submissionId={pdf.id}
+                    title={pdf.title}
+                    currentStatus={pdf.status}
+                  />
+                </div>
+              </li>
+            ))}
           </ul>
         )}
       </section>

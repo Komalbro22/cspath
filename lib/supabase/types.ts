@@ -671,6 +671,17 @@ export type Database = {
         Args: Record<string, never>;
         Returns: Json;
       };
+      admin_create_pdf_submission: {
+        Args: {
+          p_chapter_id: string;
+          p_title: string;
+          p_file_path: string;
+          p_original_filename?: string | null;
+          p_source_attribution?: string;
+          p_publish_immediately?: boolean;
+        };
+        Returns: string;
+      };
     };
     Enums: {
       [_ in never]: never;

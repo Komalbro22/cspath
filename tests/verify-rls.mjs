@@ -745,6 +745,7 @@ try {
     ["admin_list_orphan_submission_files", () => clientA.rpc("admin_list_orphan_submission_files")],
     ["admin_log_cleanup", () => clientA.rpc("admin_log_cleanup", { p_deleted_count: 1 })],
     ["admin_storage_usage", () => clientA.rpc("admin_storage_usage")],
+    ["admin_create_pdf_submission", () => clientA.rpc("admin_create_pdf_submission", { p_chapter_id: "00000000-0000-0000-0000-000000000000", p_title: "Hack PDF", p_file_path: `${userA.id}/${crypto.randomUUID()}.pdf` })],
   ];
   for (const [rpcName, call] of part2AdminRpcs) {
     const { error: rpcErr } = await call();
