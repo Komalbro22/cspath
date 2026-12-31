@@ -110,48 +110,8 @@ export default async function ChapterOverviewPage({ params }: PageProps) {
 
   return (
     <ChapterTabsShell ctx={ctx} activeTab="overview">
-      <div className="space-y-10">
-        {/* Quick links to published tabs */}
-        {quickLinks.length > 0 && (
-          <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {quickLinks.map((item) => {
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className="group flex items-center justify-between gap-3 rounded-2xl border border-border bg-surface p-5 transition-colors hover:border-border-strong"
-                >
-                  <div className="flex items-start gap-3">
-                    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary-text">
-                      <Icon className="h-5 w-5" aria-hidden="true" />
-                    </span>
-                    <div>
-                      <p className="text-base font-bold text-ink">{item.label}</p>
-                      <p className="text-xs text-ink-muted">{item.sub}</p>
-                    </div>
-                  </div>
-                  <ArrowRight
-                    className="h-4 w-4 shrink-0 text-primary-text transition-transform group-hover:translate-x-0.5"
-                    aria-hidden="true"
-                  />
-                </Link>
-              );
-            })}
-          </section>
-        )}
-
-        <div className="flex justify-end">
-          <Link
-            href={`/contribute?chapter=${ctx.chapter.id}`}
-            className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-hover"
-          >
-            <Upload className="h-4 w-4" aria-hidden="true" />
-            Share notes for this chapter
-          </Link>
-        </div>
-
-        {/* Lectures */}
+      <div className="mx-auto max-w-4xl space-y-10">
+        {/* 1. Video lectures first */}
         <section className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 text-2xl font-bold text-ink">
@@ -164,11 +124,17 @@ export default async function ChapterOverviewPage({ params }: PageProps) {
           </div>
 
           {lectureList.length === 0 ? (
-            <div className="rounded-2xl border border-border bg-surface px-6 py-8 text-sm text-ink-muted">
-              No lectures published for this chapter yet.
+            <div className="rounded-2xl border border-border bg-surface px-5 py-4 text-sm text-ink-muted">
+              No video lectures published for this chapter yet.
             </div>
           ) : (
-            <div className="grid gap-5 md:grid-cols-2">
+            <div
+              className={
+                lectureList.length === 1
+                  ? ""
+                  : "grid gap-5 md:grid-cols-2"
+              }
+            >
               {lectureList.map((lec) => (
                 <article
                   key={lec.id}
@@ -183,7 +149,7 @@ export default async function ChapterOverviewPage({ params }: PageProps) {
                       className="h-full w-full border-0"
                     />
                   </div>
-                  <div className="flex items-start justify-between gap-3 p-4">
+                  <div className="flex items-start justify-between gap-3 p-4 sm:p-5">
                     <div className="space-y-1 min-w-0">
                       <h3 className="text-base font-bold text-ink">{lec.title}</h3>
                       <p className="flex flex-wrap items-center gap-2.5 text-xs text-ink-muted">
@@ -209,7 +175,56 @@ export default async function ChapterOverviewPage({ params }: PageProps) {
           )}
         </section>
 
-        {/* Curated Notes & reference links */}
+        {/* 2. Study notes, questions & formats */}
+        {quickLinks.length > 0 && (
+          <section className="space-y-4">
+            <h2 className="flex items-center gap-2 text-2xl font-bold text-ink">
+              <BookOpen className="h-6 w-6 text-primary-text" aria-hidden="true" />
+              Study notes &amp; practice
+            </h2>
+            <div
+              className={
+                quickLinks.length === 1
+                  ? "grid gap-4"
+                  : quickLinks.length === 2
+                    ? "grid gap-4 sm:grid-cols-2"
+                    : "grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+              }
+            >
+              {quickLinks.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className="group flex items-center justify-between gap-4 rounded-2xl border border-border bg-surface p-5 transition-colors hover:border-primary/40 hover:bg-surface-muted/50"
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary-text">
+                        <Icon className="h-5 w-5" aria-hidden="true" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-base font-bold text-ink group-hover:text-primary-text">
+                          {item.label}
+                        </p>
+                        <p className="text-xs text-ink-muted">{item.sub}</p>
+                      </div>
+                    </div>
+                    <span className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-primary-text">
+                      <span className="hidden sm:inline">Open</span>
+                      <ArrowRight
+                        className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
+                        aria-hidden="true"
+                      />
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* 3. Curated Notes & reference links */}
         <section className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 text-2xl font-bold text-ink">
@@ -222,7 +237,7 @@ export default async function ChapterOverviewPage({ params }: PageProps) {
           </div>
 
           {noteList.length === 0 ? (
-            <div className="rounded-2xl border border-border bg-surface px-6 py-8 text-sm text-ink-muted">
+            <div className="rounded-2xl border border-border bg-surface px-5 py-4 text-sm text-ink-muted">
               No curated note links published for this chapter yet.
             </div>
           ) : (
@@ -263,20 +278,27 @@ export default async function ChapterOverviewPage({ params }: PageProps) {
           )}
         </section>
 
-        {/* Approved Community Notes & PDFs */}
+        {/* 4. Approved Community Notes & PDFs */}
         <section className="space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="flex items-center gap-2 text-2xl font-bold text-ink">
               <Users className="h-6 w-6 text-success-text" aria-hidden="true" />
               PDFs &amp; community notes
+              <span className="ml-1 text-xs font-semibold text-ink-muted tabular-nums">
+                ({communityList.length})
+              </span>
             </h2>
-            <span className="text-xs font-semibold text-ink-muted tabular-nums">
-              {communityList.length}
-            </span>
+            <Link
+              href={`/contribute?chapter=${ctx.chapter.id}`}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border-strong bg-surface px-3.5 text-xs font-semibold text-ink transition-colors hover:bg-surface-muted"
+            >
+              <Upload className="h-3.5 w-3.5 text-primary-text" aria-hidden="true" />
+              Share notes
+            </Link>
           </div>
 
           {communityList.length === 0 ? (
-            <div className="rounded-2xl border border-border bg-surface px-6 py-8 text-sm text-ink-muted flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="rounded-2xl border border-border bg-surface px-6 py-6 text-sm text-ink-muted flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <span>No approved PDFs or community notes for this chapter yet.</span>
               <Link
                 href={`/contribute?chapter=${ctx.chapter.id}`}
