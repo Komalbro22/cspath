@@ -41,20 +41,59 @@ export default async function CourseDetailPage({ params }: PageProps) {
     notFound();
   }
 
-  // Group published papers by group_name unless course disables groups (e.g. CSEET).
+  // Group published papers by group_number unless course disables groups (e.g. CSEET).
   const hasGroups = course?.has_groups !== false;
   let groups: [string, PaperRow[]][] = [];
   if (!hasGroups) {
     groups = papers.length > 0 ? [["Subjects", papers]] : [];
   } else {
-    const groupMap = new Map<string, PaperRow[]>();
+    const groupMap = new Map<number, PaperRow[]>();
     for (const paper of papers) {
-      const existing = groupMap.get(paper.group_name) ?? [];
+      const existing = groupMap.get(paper.group_number) ?? [];
       existing.push(paper);
-      groupMap.set(paper.group_name, existing);
+      groupMap.set(paper.group_number, existing);
     }
-    groups = Array.from(groupMap.entries());
+    groups = Array.from(groupMap.entries())
+      .sort(([a], [b]) => a - b)
+      .map(([num, list]) => [`Group ${num}`, list]);
   }
+
+  const renderPaperRow = (paper: PaperRow) => {
+    const count = chapterCounts[paper.id] ?? 0;
+    return (
+      <li
+        key={paper.id}
+        className="flex flex-col gap-3 px-6 py-5 sm:flex-row sm:items-start sm:justify-between"
+      >
+        <div className="flex items-start gap-3.5 min-w-0">
+          <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-bg border border-border text-ink-muted">
+            <BookOpen className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <div className="space-y-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              {paper.code && (
+                <span className="text-xs font-semibold text-ink-muted tabular-nums">
+                  {paper.code}
+                </span>
+              )}
+              {paper.is_elective && <Badge tone="primary">Elective</Badge>}
+            </div>
+            <Link
+              href={`/courses/${course?.slug ?? slug}/${paper.slug}`}
+              className="text-base font-semibold text-ink hover:text-primary-text hover:underline"
+            >
+              {paper.title}
+            </Link>
+          </div>
+        </div>
+        <span className="shrink-0 pl-12 text-xs font-medium text-ink-muted sm:pl-0 sm:pt-1 tabular-nums">
+          {count > 0
+            ? `${count} published ${count === 1 ? "chapter" : "chapters"}`
+            : "Chapters coming soon"}
+        </span>
+      </li>
+    );
+  };
 
   return (
     <>
@@ -86,64 +125,95 @@ export default async function CourseDetailPage({ params }: PageProps) {
           </DraftBanner>
         ) : (
           <div className="space-y-8">
-            {groups.map(([groupName, groupPapers]) => (
-              <section
-                key={groupName}
-                aria-label={groupName}
-                className="overflow-hidden rounded-3xl border border-border bg-surface"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-muted/60 px-6 py-4">
-                  <h2 className="text-xl font-bold text-ink">{groupName}</h2>
-                  <span className="text-xs font-semibold text-ink-muted tabular-nums">
-                    {groupPapers.length}{" "}
-                    {groupPapers.length === 1 ? "paper" : "papers"}
-                  </span>
-                </div>
+            {groups.map(([groupName, groupPapers]) => {
+              const compulsory = groupPapers
+                .filter((p) => !p.is_elective && p.paper_type !== "elective")
+                .sort(
+                  (a, b) =>
+                    a.paper_number - b.paper_number || a.sort_order - b.sort_order
+                );
 
-                <ul className="divide-y divide-border">
-                  {groupPapers.map((paper) => {
-                    const count = chapterCounts[paper.id] ?? 0;
-                    return (
-                      <li
-                        key={paper.id}
-                        className="flex flex-col gap-3 px-6 py-5 sm:flex-row sm:items-start sm:justify-between"
-                      >
-                        <div className="flex items-start gap-3.5">
-                          <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-bg border border-border text-ink-muted">
-                            <BookOpen className="h-4 w-4" aria-hidden="true" />
-                          </span>
-                          <div className="space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              {paper.code && (
-                                <span className="text-xs font-semibold text-ink-muted">
-                                  {paper.code}
-                                </span>
-                              )}
-                              {paper.is_elective && (
-                                <Badge tone="primary">Elective</Badge>
-                              )}
-                            </div>
-                            <Link
-                              href={`/courses/${course?.slug ?? slug}/${paper.slug}`}
-                              className="text-base font-semibold text-ink hover:text-primary-text hover:underline"
-                            >
-                              {paper.title}
-                            </Link>
-                          </div>
-                        </div>
-                        <span className="shrink-0 pl-12 text-xs font-medium text-ink-muted sm:pl-0 sm:pt-1 tabular-nums">
-                          {count > 0
-                            ? `${count} published ${
-                                count === 1 ? "chapter" : "chapters"
-                              }`
-                            : "Chapters coming soon"}
+              const slotMap = new Map<string, { paperNumber: number; options: PaperRow[] }>();
+              for (const paper of groupPapers) {
+                if (!paper.is_elective && paper.paper_type !== "elective") continue;
+                const key = paper.slot_id ?? `paper-${paper.paper_number}`;
+                const existing = slotMap.get(key) ?? {
+                  paperNumber: paper.paper_number,
+                  options: [],
+                };
+                existing.options.push(paper);
+                slotMap.set(key, existing);
+              }
+              const electiveSlots = Array.from(slotMap.entries())
+                .sort(([, a], [, b]) => a.paperNumber - b.paperNumber)
+                .map(([key, val]) => ({
+                  key,
+                  paperNumber: val.paperNumber,
+                  options: val.options.sort(
+                    (a, b) =>
+                      (a.option_number ?? 0) - (b.option_number ?? 0) ||
+                      a.sort_order - b.sort_order
+                  ),
+                }));
+
+              const compCount = compulsory.length;
+              const elecSlotCount = electiveSlots.length;
+              const elecLabel = `${elecSlotCount} ${
+                elecSlotCount === 1 ? "elective" : "electives"
+              }`;
+              const groupSummary =
+                compCount > 0 && elecSlotCount > 0
+                  ? `${compCount} compulsory + ${elecLabel}`
+                  : elecSlotCount > 0
+                  ? elecLabel
+                  : !hasGroups
+                  ? `${compCount} ${compCount === 1 ? "subject" : "subjects"}`
+                  : `${compCount} compulsory`;
+
+              return (
+                <section
+                  key={groupName}
+                  aria-label={groupName}
+                  className="overflow-hidden rounded-3xl border border-border bg-surface"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-muted/60 px-6 py-4">
+                    <h2 className="text-xl font-bold text-ink">{groupName}</h2>
+                    <span className="rounded-full bg-surface border border-border px-3 py-1 text-xs font-semibold text-ink-muted tabular-nums">
+                      {groupSummary}
+                    </span>
+                  </div>
+
+                  {compulsory.length > 0 && (
+                    <ul className="divide-y divide-border">
+                      {compulsory.map(renderPaperRow)}
+                    </ul>
+                  )}
+
+                  {electiveSlots.map((slot) => (
+                    <div
+                      key={slot.key}
+                      className={compulsory.length > 0 ? "border-t border-border" : ""}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-primary-soft/35 px-6 py-3">
+                        <h3 className="text-sm font-bold text-ink">
+                          Choose one elective
+                          {electiveSlots.length > 1 || slot.paperNumber
+                            ? ` · Paper ${slot.paperNumber}`
+                            : ""}
+                        </h3>
+                        <span className="text-xs font-semibold text-primary-text tabular-nums">
+                          {slot.options.length}{" "}
+                          {slot.options.length === 1 ? "option" : "options"}
                         </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            ))}
+                      </div>
+                      <ul className="divide-y divide-border">
+                        {slot.options.map(renderPaperRow)}
+                      </ul>
+                    </div>
+                  ))}
+                </section>
+              );
+            })}
           </div>
         )}
       </Container>
