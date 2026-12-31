@@ -172,27 +172,49 @@ function sanitizeCssDeclarations(rawStyle: string): string {
   return safePairs.join("; ");
 }
 
+function resolveCssVars(value: string, vars: Map<string, string>): string {
+  return value.replace(
+    /var\(\s*(--[a-zA-Z0-9_-]+)\s*(?:,\s*([^)]+))?\)/g,
+    (_m, name: string, fallback?: string) => vars.get(name) ?? (fallback?.trim() || "")
+  );
+}
+
 /**
- * Extracts simple single-class rules (e.g. `.callout { background: #eef2ff; ... }`)
- * from any `<style>` blocks in a pasted Gemini/rich HTML document so we can inline
- * safe visual declarations onto matching elements WITHOUT ever emitting a `<style>` tag.
+ * Extracts CSS custom properties (`--var`) and simple/scoped single-class rules
+ * (e.g. `.callout`, `.ch1-notes .callout`, `span.badge-hq`) from `<style>` blocks
+ * in a pasted Gemini/rich HTML document so safe visual declarations are inlined
+ * onto matching elements WITHOUT ever emitting a `<style>` tag.
  */
 function extractSafeClassStyles(raw: string): Map<string, string> {
+  const vars = new Map<string, string>();
   const map = new Map<string, string>();
-  const styleBlocks = raw.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi);
+  const styleBlocks = Array.from(raw.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi));
+
+  // Pass 1: collect safe CSS custom properties from :root / wrapper rules.
   for (const block of styleBlocks) {
-    // Strip CSS comments and ignore @media/@keyframes/@import blocks.
+    const css = block[1].replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const m of css.matchAll(/(--[a-zA-Z0-9_-]+)\s*:\s*([^;{}]+);?/g)) {
+      const val = m[2].trim();
+      if (!DANGEROUS_CSS_VALUE_RE.test(val)) {
+        vars.set(m[1], val);
+      }
+    }
+  }
+
+  // Pass 2: collect visual rules for standalone or scoped trailing class selectors.
+  for (const block of styleBlocks) {
     const css = block[1].replace(/\/\*[\s\S]*?\*\//g, "");
     const rules = css.matchAll(/([^{}@]+)\{([^{}]+)\}/g);
     for (const rule of rules) {
       const selectorGroup = rule[1].trim();
-      const safeDecls = sanitizeCssDeclarations(rule[2]);
+      const resolvedBody = resolveCssVars(rule[2], vars);
+      const safeDecls = sanitizeCssDeclarations(resolvedBody);
       if (!safeDecls) continue;
 
       for (const rawSel of selectorGroup.split(",")) {
         const sel = rawSel.trim();
-        // Match only simple standalone class selectors like `.callout` or `.badge-hidden`
-        const m = sel.match(/^\.([a-zA-Z_-][a-zA-Z0-9_-]*)$/);
+        // Match standalone `.foo`, element-qualified `span.foo`, or scoped `.wrap .foo`
+        const m = sel.match(/(?:^|\s)(?:[a-zA-Z][a-zA-Z0-9]*)?\.([a-zA-Z_-][a-zA-Z0-9_-]*)$/);
         if (!m) continue;
         const cls = m[1];
         const prev = map.get(cls);

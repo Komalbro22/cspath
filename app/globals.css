@@ -337,27 +337,47 @@ h4 {
 
 .cs-study-note h2 {
   font-family: var(--font-display);
-  font-size: 1.45rem;
+  font-size: 1.35rem;
   font-weight: 700;
   color: var(--text);
   margin-top: 2rem;
-  margin-bottom: 0.75rem;
-  padding-bottom: 0.35rem;
-  border-bottom: 1px solid var(--border);
+  margin-bottom: 0.85rem;
+  padding: 0.5rem 0.85rem;
+  border-left: 4px solid #7c2d12;
+  border-radius: 0 0.45rem 0.45rem 0;
+  background-color: #f1f5f9;
+  line-height: 1.35;
+}
+
+.cs-study-note section > h2:first-child {
+  margin-top: 1.75rem;
+}
+
+.cs-study-note .sec-pg {
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  margin-left: 0.45rem;
+  white-space: nowrap;
 }
 
 .cs-study-note h3 {
   font-family: var(--font-display);
-  font-size: 1.2rem;
+  font-size: 1.15rem;
   font-weight: 700;
-  color: var(--text);
+  color: #1e3a8a;
   margin-top: 1.5rem;
   margin-bottom: 0.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
 }
 
 .cs-study-note h4 {
   font-family: var(--font-display);
-  font-size: 1.05rem;
+  font-size: 1.02rem;
   font-weight: 700;
   color: var(--text);
   margin-top: 1.25rem;
@@ -393,11 +413,107 @@ h4 {
   padding-left: 0.2rem;
 }
 
-.cs-study-note mark {
-  background-color: var(--accent-soft);
-  color: var(--text);
-  padding: 0.1em 0.3em;
+.cs-study-note mark,
+.cs-study-note .hl {
+  background-color: #fef08a;
+  color: #0f172a;
+  font-weight: 600;
+  padding: 0.08em 0.3em;
   border-radius: 0.25rem;
+}
+
+.cs-study-note .mean {
+  font-style: italic;
+  font-size: 0.92em;
+  color: var(--text-muted);
+}
+
+/* Inline pill badges (HIDDEN Q, BOOK SUB, EXAM TRAP) */
+.cs-study-note .badge {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  font-family: var(--font-sans);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1.2;
+  padding: 0.2em 0.55em;
+  border-radius: 0.35rem;
+  margin-left: 0.35rem;
+  white-space: nowrap;
+  text-transform: uppercase;
+  background-color: #e2e8f0;
+  color: #1e293b;
+}
+
+.cs-study-note .badge-hq {
+  background-color: #ffe4e6;
+  color: #9f1239;
+  border: 1px solid #fecdd3;
+}
+
+.cs-study-note .badge-sub {
+  background-color: #ccfbf1;
+  color: #0f766e;
+  border: 1px solid #99f6e4;
+}
+
+.cs-study-note .badge-trap {
+  background-color: #ffedd5;
+  color: #9a3412;
+  border: 1px solid #fed7aa;
+}
+
+/* Callout boxes (Case Law, Exam Trap, General, Memory Hook) */
+.cs-study-note .callout,
+.cs-study-note .mnem {
+  margin: 1rem 0;
+  padding: 0.85rem 1.05rem;
+  border-radius: 0.55rem;
+  border-left: 4px solid #3b82f6;
+  background-color: #eff6ff;
+  color: #0f172a;
+  font-size: 0.935rem;
+  line-height: 1.62;
+}
+
+.cs-study-note .callout-case {
+  border-left-color: #1d4ed8;
+  background-color: #eff6ff;
+  color: #0f172a;
+}
+
+.cs-study-note .callout-trap {
+  border-left-color: #ea580c;
+  background-color: #fff7ed;
+  color: #0f172a;
+}
+
+.cs-study-note .mnem {
+  border-left-color: #7c3aed;
+  background-color: #f5f3ff;
+  color: #0f172a;
+}
+
+.cs-study-note .callout-title {
+  font-weight: 700;
+  color: #0f172a;
+  margin-bottom: 0.3rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.cs-study-note .callout strong,
+.cs-study-note .mnem strong {
+  color: #0f172a;
+}
+
+.cs-study-note .callout .mean,
+.cs-study-note .mnem .mean {
+  color: #475569;
 }
 
 .cs-study-note a {
@@ -464,9 +580,77 @@ h4 {
   border-radius: 0.5rem;
 }
 
-/* Keep explicit light-background callout boxes readable in dark mode */
-:root[data-theme="dark"] .cs-study-note [style*="background"] {
+/* Dark-mode harmony for styled study-note headings, callouts & badges */
+:root[data-theme="dark"] .cs-study-note h2 {
+  background-color: #1e293b;
+  border-left-color: #f59e0b;
+  color: #f8fafc;
+}
+
+:root[data-theme="dark"] .cs-study-note h3 {
+  color: #93c5fd;
+}
+
+:root[data-theme="dark"] .cs-study-note .callout,
+:root[data-theme="dark"] .cs-study-note .callout-case {
+  background-color: rgba(30, 58, 138, 0.28);
+  border-left-color: #60a5fa;
+  color: #e2e8f0;
+}
+
+:root[data-theme="dark"] .cs-study-note .callout-trap {
+  background-color: rgba(154, 52, 18, 0.28);
+  border-left-color: #fb923c;
+  color: #ffedd5;
+}
+
+:root[data-theme="dark"] .cs-study-note .mnem {
+  background-color: rgba(91, 33, 182, 0.28);
+  border-left-color: #a78bfa;
+  color: #ede9fe;
+}
+
+:root[data-theme="dark"] .cs-study-note .callout-title,
+:root[data-theme="dark"] .cs-study-note .callout strong,
+:root[data-theme="dark"] .cs-study-note .mnem strong {
+  color: #f8fafc;
+}
+
+:root[data-theme="dark"] .cs-study-note .callout .mean,
+:root[data-theme="dark"] .cs-study-note .mnem .mean {
+  color: #cbd5e1;
+}
+
+:root[data-theme="dark"] .cs-study-note mark,
+:root[data-theme="dark"] .cs-study-note .hl {
+  background-color: #fde047;
   color: #0f172a;
+}
+
+:root[data-theme="dark"] .cs-study-note .badge-hq {
+  background-color: rgba(190, 18, 60, 0.35);
+  border-color: rgba(251, 113, 133, 0.45);
+  color: #fecdd3;
+}
+
+:root[data-theme="dark"] .cs-study-note .badge-sub {
+  background-color: rgba(15, 118, 110, 0.35);
+  border-color: rgba(45, 212, 191, 0.45);
+  color: #99f6e4;
+}
+
+:root[data-theme="dark"] .cs-study-note .badge-trap {
+  background-color: rgba(194, 65, 12, 0.35);
+  border-color: rgba(251, 146, 60, 0.45);
+  color: #fed7aa;
+}
+
+/* Override any pasted top-level wrapper color/background in dark mode so body text stays high-contrast */
+:root[data-theme="dark"] .cs-study-note > article,
+:root[data-theme="dark"] .cs-study-note > .ch1-notes {
+  background: transparent !important;
+  background-color: transparent !important;
+  color: var(--text) !important;
 }
 
 .cs-study-note hr {
@@ -598,19 +782,25 @@ h4 {
     background: #ffffff !important;
   }
 
-  .cs-study-note mark {
-    background: #fff3b0 !important;
+  .cs-study-note mark,
+  .cs-study-note .hl {
+    background: #fef08a !important;
     color: #000000 !important;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
 
+  .cs-study-note .callout,
+  .cs-study-note .mnem,
+  .cs-study-note .badge,
   .cs-study-note figure,
   .cs-study-note svg {
     break-inside: avoid !important;
     page-break-inside: avoid !important;
     max-width: 100% !important;
     height: auto !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
   }
 
   .cs-study-note div,
