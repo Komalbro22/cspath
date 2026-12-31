@@ -97,9 +97,10 @@ export function StudyNoteEditor({
             Study notes (HTML)
           </h2>
           <p className="text-xs text-ink-muted">
-            Paste partial HTML (headings, paragraphs, lists, tables, bold, mark,
-            links). Scripts, iframes, event handlers, and inline styles are
-            stripped on the server.
+            Paste partial or full Gemini HTML (headings, tables, callout boxes,
+            colored badges, and inline SVG diagrams are preserved safely).
+            Scripts, iframes, event handlers, forms, and unsafe CSS are stripped
+            on the server.
           </p>
         </div>
 

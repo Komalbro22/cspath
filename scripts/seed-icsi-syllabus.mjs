@@ -515,7 +515,7 @@ const DATA = [
     ],
     notes: [
       {
-        title: "ICSI Study Material — Drafting, Pleadings & Appearances (July 2023)",
+        title: "ICSI Study Material — Drafting, Pleadings & Appearances (Updated up to May 2026)",
         source_url: "https://icsis3-console.icsi.edu:9002/icsi-prod/media/cms_uploads/drafting-pleadings-appearances-professional-programme-july2023-a3bb2bb4.pdf",
       },
     ],

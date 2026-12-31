@@ -439,6 +439,36 @@ h4 {
   padding: 0;
 }
 
+.cs-study-note figure {
+  margin: 1.25rem 0;
+  padding: 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 0.9rem;
+  background-color: var(--surface-muted);
+  text-align: center;
+}
+
+.cs-study-note figcaption {
+  margin-top: 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+/* Responsive inline SVG diagrams from study notes */
+.cs-study-note svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-left: auto;
+  margin-right: auto;
+  border-radius: 0.5rem;
+}
+
+/* Keep explicit light-background callout boxes readable in dark mode */
+:root[data-theme="dark"] .cs-study-note [style*="background"] {
+  color: #0f172a;
+}
+
 .cs-study-note hr {
   margin: 1.5rem 0;
   border: 0;
@@ -571,6 +601,22 @@ h4 {
   .cs-study-note mark {
     background: #fff3b0 !important;
     color: #000000 !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .cs-study-note figure,
+  .cs-study-note svg {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    max-width: 100% !important;
+    height: auto !important;
+  }
+
+  .cs-study-note div,
+  .cs-study-note span,
+  .cs-study-note h2,
+  .cs-study-note h3 {
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
