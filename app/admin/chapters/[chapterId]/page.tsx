@@ -15,6 +15,7 @@ import {
 } from "@/components/admin/AdminPrimitives";
 import { LectureForm } from "@/components/admin/LectureForm";
 import { formatBytes } from "@/lib/format";
+import { formatSecondsToTimestamp } from "@/lib/validation";
 import {
   createLectureAction,
   createNoteAction,
@@ -248,6 +249,9 @@ export default async function AdminChapterContentPage({
                           ID: <code className="text-ink">{lec.youtube_id}</code>
                           {lec.faculty ? ` · ${lec.faculty}` : ""}
                           {lec.duration_minutes ? ` · ${lec.duration_minutes} min` : ""}
+                          {lec.start_seconds || lec.end_seconds
+                            ? ` · Clip ${lec.start_seconds ? formatSecondsToTimestamp(lec.start_seconds) : "0:00"}–${lec.end_seconds ? formatSecondsToTimestamp(lec.end_seconds) : "End"}`
+                            : ""}
                         </p>
                       </div>
                     </div>

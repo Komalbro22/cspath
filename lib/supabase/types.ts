@@ -78,6 +78,9 @@ export type LectureRow = {
   youtube_id: string;
   faculty: string;
   duration_minutes: number | null;
+  start_seconds?: number | null;
+  end_seconds?: number | null;
+  hidden_by_report?: boolean;
   sort_order: number;
   published: boolean;
   created_at: string;
@@ -90,6 +93,7 @@ export type NoteRow = {
   title: string;
   source_url: string;
   author: string;
+  hidden_by_report?: boolean;
   sort_order: number;
   published: boolean;
   created_at: string;
@@ -388,6 +392,8 @@ export type Database = {
           youtube_id: string;
           faculty?: string;
           duration_minutes?: number | null;
+          start_seconds?: number | null;
+          end_seconds?: number | null;
           sort_order?: number;
           published?: boolean;
           created_at?: string;
@@ -399,6 +405,8 @@ export type Database = {
           youtube_id?: string;
           faculty?: string;
           duration_minutes?: number | null;
+          start_seconds?: number | null;
+          end_seconds?: number | null;
           sort_order?: number;
           published?: boolean;
           updated_at?: string;

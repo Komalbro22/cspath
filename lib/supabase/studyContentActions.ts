@@ -1,7 +1,8 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { createClient } from "./server";
+import { PUBLIC_CACHE_TAG } from "./publicCache";
 import { sanitizeStudyHtml } from "@/lib/sanitizeStudyNote";
 import { isUuid, slugify } from "@/lib/validation";
 import type { ActionResult } from "./adminActions";
@@ -28,6 +29,7 @@ async function requireAdmin() {
 }
 
 function revalidateStudyPaths(chapterId: string) {
+  revalidateTag(PUBLIC_CACHE_TAG, { expire: 0 });
   revalidatePath("/");
   revalidatePath("/notes");
   revalidatePath("/questions");

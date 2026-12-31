@@ -8,9 +8,7 @@ import {
   DraftBanner,
   PageHeader,
 } from "@/components/ui/Primitives";
-import { createClient } from "@/lib/supabase/server";
-
-export const dynamic = "force-dynamic";
+import { getCachedPaperWithChapters } from "@/lib/supabase/publicCache";
 
 type PageProps = {
   params: Promise<{ course: string; paper: string }>;
@@ -18,25 +16,9 @@ type PageProps = {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { course: courseSlug, paper: paperSlug } = await params;
-  const supabase = await createClient();
-  const { data: course } = await supabase
-    .from("courses")
-    .select("id, short_name")
-    .eq("slug", courseSlug)
-    .eq("published", true)
-    .maybeSingle();
+  const { course, paper } = await getCachedPaperWithChapters(courseSlug, paperSlug);
 
-  if (!course) return { title: "Paper Chapters" };
-
-  const { data: paper } = await supabase
-    .from("papers")
-    .select("code, title")
-    .eq("course_id", course.id)
-    .eq("slug", paperSlug)
-    .eq("published", true)
-    .maybeSingle();
-
-  if (!paper) return { title: "Paper Chapters" };
+  if (!course || !paper) return { title: "Paper Chapters" };
 
   return {
     title: `${course.short_name} Paper ${paper.code}: ${paper.title}`,
@@ -46,36 +28,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function PaperChaptersPage({ params }: PageProps) {
   const { course: courseSlug, paper: paperSlug } = await params;
-  const supabase = await createClient();
+  const { course, paper, chapters: chapterList } = await getCachedPaperWithChapters(
+    courseSlug,
+    paperSlug
+  );
 
-  const { data: course } = await supabase
-    .from("courses")
-    .select("id, slug, name, short_name, has_groups")
-    .eq("slug", courseSlug)
-    .eq("published", true)
-    .maybeSingle();
+  if (!course || !paper) notFound();
 
-  if (!course) notFound();
-
-  const { data: paper } = await supabase
-    .from("papers")
-    .select("id, slug, code, title, group_name, paper_type, is_elective")
-    .eq("course_id", course.id)
-    .eq("slug", paperSlug)
-    .eq("published", true)
-    .maybeSingle();
-
-  if (!paper) notFound();
-
-  const { data: chapters } = await supabase
-    .from("chapters")
-    .select("id, slug, title, effort_hours, weightage, sort_order")
-    .eq("paper_id", paper.id)
-    .eq("published", true)
-    .order("sort_order", { ascending: true })
-    .order("created_at", { ascending: true });
-
-  const chapterList = chapters ?? [];
   const totalHours =
     Math.round(
       chapterList.reduce((sum, ch) => sum + Number(ch.effort_hours), 0) * 10
@@ -92,7 +51,7 @@ export default async function PaperChaptersPage({ params }: PageProps) {
         title={paper.title}
         description={
           chapterList.length > 0
-            ? `${chapterList.length} published ${chapterList.length === 1 ? "chapter" : "chapters"} · ${totalHours} estimated study hours.`
+            ? `${chapterList.length} published ${chapterList.length === 1 ? "chapter" : "chapters"} · Est. ~${totalHours} hrs total (rough placeholder estimate; adjust to your own pace).`
             : "Chapters for this paper are being prepared and verified."
         }
       />
@@ -140,7 +99,7 @@ export default async function PaperChaptersPage({ params }: PageProps) {
                         <p className="flex flex-wrap items-center gap-3 text-xs text-ink-muted tabular-nums">
                           <span className="inline-flex items-center gap-1">
                             <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                            {Number(ch.effort_hours)} hrs
+                            Est. ~{Number(ch.effort_hours)} hrs
                           </span>
                           {ch.weightage > 0 && <span>{ch.weightage}% weightage</span>}
                         </p>

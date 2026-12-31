@@ -9,8 +9,6 @@ import {
 import { CourseIcon } from "@/components/CourseIcon";
 import { getPublishedCourses } from "@/lib/supabase/queries";
 
-export const dynamic = "force-dynamic";
-
 export const metadata: Metadata = {
   title: "Courses",
   description:

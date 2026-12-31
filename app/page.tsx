@@ -13,10 +13,7 @@ import { HomeSearch, type SearchableStudyItem } from "@/components/HomeSearch";
 import { TargetCalculator } from "@/components/TargetCalculator";
 import { CourseIcon } from "@/components/CourseIcon";
 import { formatISTDate } from "@/lib/date";
-import { hasSupabaseEnv } from "@/lib/supabase/config";
-import { createClient } from "@/lib/supabase/server";
-
-export const dynamic = "force-dynamic";
+import { getCachedHomeData } from "@/lib/supabase/publicCache";
 
 type RecentItem = {
   id: string;
@@ -28,104 +25,15 @@ type RecentItem = {
 };
 
 export default async function HomePage() {
-  let courses: Array<{
-    id: string;
-    slug: string;
-    short_name: string;
-    stage_label: string;
-    summary: string;
-    sort_order: number;
-  }> = [];
-  let papers: Array<{
-    id: string;
-    course_id: string;
-    slug: string;
-    code: string;
-    title: string;
-    group_number: number;
-    paper_type: string;
-    sort_order: number;
-  }> = [];
-  let chapters: Array<{
-    id: string;
-    paper_id: string;
-    slug: string;
-    title: string;
-    sort_order: number;
-  }> = [];
-  let studyNotes: Array<{
-    chapter_id: string;
-    title: string;
-    updated_at: string;
-  }> = [];
-  let questions: Array<{
-    id: string;
-    chapter_id: string;
-    source: string;
-    attempt: string;
-    updated_at: string;
-  }> = [];
-  let formats: Array<{
-    id: string;
-    chapter_id: string;
-    title: string;
-    updated_at: string;
-  }> = [];
-  let lectures: Array<{
-    id: string;
-    chapter_id: string;
-    title: string;
-    updated_at: string;
-  }> = [];
-
-  if (hasSupabaseEnv()) {
-    try {
-      const supabase = await createClient();
-      const [cRes, pRes, chRes, snRes, qRes, fRes, lRes] = await Promise.all([
-        supabase
-          .from("courses")
-          .select("id, slug, short_name, stage_label, summary, sort_order")
-          .eq("published", true)
-          .order("sort_order", { ascending: true }),
-        supabase
-          .from("papers")
-          .select("id, course_id, slug, code, title, group_number, paper_type, sort_order")
-          .eq("published", true)
-          .order("sort_order", { ascending: true }),
-        supabase
-          .from("chapters")
-          .select("id, paper_id, slug, title, sort_order")
-          .eq("published", true)
-          .order("sort_order", { ascending: true }),
-        supabase
-          .from("study_notes")
-          .select("chapter_id, title, updated_at")
-          .eq("published", true),
-        supabase
-          .from("chapter_questions")
-          .select("id, chapter_id, source, attempt, updated_at")
-          .eq("published", true),
-        supabase
-          .from("chapter_formats")
-          .select("id, chapter_id, title, updated_at")
-          .eq("published", true),
-        supabase
-          .from("lectures")
-          .select("id, chapter_id, title, updated_at")
-          .eq("published", true),
-      ]);
-
-      courses = cRes.error ? [] : (cRes.data ?? []);
-      papers = pRes.error ? [] : (pRes.data ?? []);
-      chapters = chRes.error ? [] : (chRes.data ?? []);
-      studyNotes = snRes.error ? [] : (snRes.data ?? []);
-      questions = qRes.error ? [] : (qRes.data ?? []);
-      formats = fRes.error ? [] : (fRes.data ?? []);
-      lectures = lRes.error ? [] : (lRes.data ?? []);
-    } catch {
-      // Keep empty arrays — never show fake numbers.
-    }
-  }
+  const {
+    courses,
+    papers,
+    chapters,
+    studyNotes,
+    questions,
+    formats,
+    lectures,
+  } = await getCachedHomeData();
 
   const courseById = new Map(courses.map((c) => [c.id, c]));
   const paperById = new Map(papers.map((p) => [p.id, p]));
@@ -164,15 +72,24 @@ export default async function HomePage() {
     lecturesByPaper.set(ch.paper_id, (lecturesByPaper.get(ch.paper_id) ?? 0) + 1);
   }
 
-  // Per-course summary counts.
+  // Per-course summary counts (distinguish papers with chapters vs coming-soon electives).
   const courseCounts = new Map<
     string,
-    { papers: number; chapters: number; notes: number; questions: number; lectures: number }
+    {
+      papers: number;
+      papersWithChapters: number;
+      chapters: number;
+      notes: number;
+      questions: number;
+      lectures: number;
+    }
   >();
   for (const p of papers) {
     if (!courseById.has(p.course_id)) continue;
+    const chCount = chaptersByPaper.get(p.id) ?? 0;
     const prev = courseCounts.get(p.course_id) ?? {
       papers: 0,
+      papersWithChapters: 0,
       chapters: 0,
       notes: 0,
       questions: 0,
@@ -180,7 +97,8 @@ export default async function HomePage() {
     };
     courseCounts.set(p.course_id, {
       papers: prev.papers + 1,
-      chapters: prev.chapters + (chaptersByPaper.get(p.id) ?? 0),
+      papersWithChapters: prev.papersWithChapters + (chCount > 0 ? 1 : 0),
+      chapters: prev.chapters + chCount,
       notes: prev.notes + (notesByPaper.get(p.id) ?? 0),
       questions: prev.questions + (questionsByPaper.get(p.id) ?? 0),
       lectures: prev.lectures + (lecturesByPaper.get(p.id) ?? 0),
@@ -303,12 +221,12 @@ export default async function HomePage() {
           <div className="mx-auto max-w-3xl space-y-6 text-center">
             <Badge tone="accent">For Indian CS students</Badge>
             <h1 className="text-4xl font-bold tracking-tight text-ink sm:text-5xl lg:text-[3.35rem] lg:leading-[1.08]">
-              CS notes, lectures, questions and study planner
+              CS notes, lectures, questions and daily target calculator
             </h1>
             <p className="mx-auto max-w-2xl text-base leading-relaxed text-ink-muted sm:text-lg">
-              Organized by paper and chapter for CSEET, Executive, and
-              Professional students. Search any published topic below or browse
-              by exam level.
+              Organized by paper and chapter across CSEET, Executive, and
+              Professional. Free to read — no sign-in needed. Study notes,
+              questions, and lectures are actively growing chapter by chapter.
             </p>
 
             {searchItems.length > 0 && (
@@ -329,9 +247,13 @@ export default async function HomePage() {
                 href="/#planner"
                 className="inline-flex h-11 items-center gap-2 rounded-xl border border-border-strong bg-surface px-5 text-sm font-semibold text-ink transition-colors hover:bg-surface-muted"
               >
-                Study target calculator
+                Daily target calculator
               </Link>
             </div>
+            <p className="text-xs text-ink-muted">
+              Optional sign in saves your subjects, shows days left in IST, and
+              lets you submit notes or report issues.
+            </p>
           </div>
         </Container>
       </section>
@@ -351,7 +273,9 @@ export default async function HomePage() {
                 Choose your exam level
               </h2>
               <p className="text-sm text-ink-muted sm:text-base">
-                Jump straight into published papers and chapters for your stage.
+                New to CS? Start with <strong>CSEET</strong> (entrance), then{" "}
+                <strong>Executive</strong> (two intermediate groups), then{" "}
+                <strong>Professional</strong> (final stage with electives).
               </p>
             </div>
 
@@ -359,11 +283,13 @@ export default async function HomePage() {
               {courses.map((course) => {
                 const counts = courseCounts.get(course.id) ?? {
                   papers: 0,
+                  papersWithChapters: 0,
                   chapters: 0,
                   notes: 0,
                   questions: 0,
                   lectures: 0,
                 };
+                const pendingPapers = counts.papers - counts.papersWithChapters;
                 return (
                   <Link
                     key={course.id}
@@ -389,10 +315,17 @@ export default async function HomePage() {
 
                     <div className="space-y-3 border-t border-border pt-4">
                       <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs font-medium text-ink-muted tabular-nums">
-                        {counts.papers > 0 && (
+                        {counts.papersWithChapters > 0 && (
                           <span>
-                            <strong className="text-ink">{counts.papers}</strong>{" "}
-                            {counts.papers === 1 ? "paper" : "papers"}
+                            <strong className="text-ink">
+                              {counts.papersWithChapters}
+                            </strong>{" "}
+                            {counts.papersWithChapters === 1 ? "paper" : "papers"} ready
+                          </span>
+                        )}
+                        {pendingPapers > 0 && (
+                          <span>
+                            {pendingPapers} coming soon
                           </span>
                         )}
                         {counts.chapters > 0 && (
@@ -614,7 +547,7 @@ export default async function HomePage() {
             <div className="max-w-2xl space-y-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-primary-text">
                 <CalendarClock className="h-4 w-4" aria-hidden="true" />
-                Study planner
+                Daily target calculator
               </span>
               <h2
                 id="planner-heading"
@@ -623,8 +556,9 @@ export default async function HomePage() {
                 How many hours a day do you need?
               </h2>
               <p className="text-sm text-ink-muted sm:text-base">
-                Estimate your daily target with a protected revision buffer, or
-                sign in to save your subjects and track days left to your exam.
+                Test your study hours with a protected revision buffer. Chapter
+                hour estimates shown on syllabus pages are rough placeholders —
+                adjust the slider to match your own pace.
               </p>
             </div>
             <Link

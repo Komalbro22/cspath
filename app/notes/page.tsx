@@ -4,9 +4,7 @@ import { ArrowRight, BookOpen, FileText } from "lucide-react";
 import { Badge, Container } from "@/components/ui/Primitives";
 import { formatISTDate } from "@/lib/date";
 import { siteConfig } from "@/lib/siteConfig";
-import { createClient } from "@/lib/supabase/server";
-
-export const dynamic = "force-dynamic";
+import { getCachedNotesIndexData } from "@/lib/supabase/publicCache";
 
 export const metadata: Metadata = {
   title: "Study Notes",
@@ -22,34 +20,8 @@ export const metadata: Metadata = {
 };
 
 export default async function NotesIndexPage() {
-  const supabase = await createClient();
-
-  const [coursesRes, papersRes, chaptersRes, studyNotesRes] = await Promise.all([
-    supabase
-      .from("courses")
-      .select("id, slug, short_name, sort_order")
-      .eq("published", true)
-      .order("sort_order", { ascending: true }),
-    supabase
-      .from("papers")
-      .select("id, course_id, slug, code, title, sort_order")
-      .eq("published", true)
-      .order("sort_order", { ascending: true }),
-    supabase
-      .from("chapters")
-      .select("id, paper_id, slug, title, sort_order")
-      .eq("published", true)
-      .order("sort_order", { ascending: true }),
-    supabase
-      .from("study_notes")
-      .select("chapter_id, title, summary, updated_at")
-      .eq("published", true),
-  ]);
-
-  const courses = coursesRes.error ? [] : (coursesRes.data ?? []);
-  const papers = papersRes.error ? [] : (papersRes.data ?? []);
-  const chapters = chaptersRes.error ? [] : (chaptersRes.data ?? []);
-  const studyNotes = studyNotesRes.error ? [] : (studyNotesRes.data ?? []);
+  const { courses, papers, chapters, studyNotes } =
+    await getCachedNotesIndexData();
 
   const courseById = new Map(courses.map((c) => [c.id, c]));
   const paperById = new Map(papers.map((p) => [p.id, p]));
@@ -125,8 +97,9 @@ export default async function NotesIndexPage() {
             Published study notes
           </h1>
           <p className="text-base text-ink-muted">
-            Concise, printable A4 notes grouped by paper. Only published notes
-            appear here.
+            Concise, printable A4 notes grouped by paper — free to read with no
+            sign-in needed. Notes are being added chapter by chapter across all
+            three CS levels.
           </p>
         </div>
 

@@ -1,11 +1,15 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { createClient } from "./server";
+import { PUBLIC_CACHE_TAG } from "./publicCache";
+import { fetchYouTubeDurationSeconds } from "@/lib/youtubeMeta";
 import {
   isUuid,
   isValidHttpUrl,
+  parseTimestampToSeconds,
   parseYouTubeId,
+  parseYouTubeStartSeconds,
   slugify,
 } from "@/lib/validation";
 
@@ -57,9 +61,13 @@ function formatDbError(err: { code?: string; message: string }, context = ""): s
 }
 
 function revalidateAll(extraPaths: string[] = []) {
+  revalidateTag(PUBLIC_CACHE_TAG, { expire: 0 });
   const paths = [
     "/",
     "/courses",
+    "/notes",
+    "/questions",
+    "/sitemap.xml",
     "/dashboard",
     "/onboarding",
     "/settings/subjects",
@@ -762,6 +770,8 @@ export async function createLectureAction(formData: FormData): Promise<ActionRes
     const rawYouTube = String(formData.get("youtube_id") ?? "").trim();
     const faculty = String(formData.get("faculty") ?? "").trim();
     const rawDuration = String(formData.get("duration_minutes") ?? "").trim();
+    const rawStart = String(formData.get("start_time") ?? "").trim();
+    const rawEnd = String(formData.get("end_time") ?? "").trim();
     const published = formData.get("published") === "on";
 
     const youtube_id = parseYouTubeId(rawYouTube);
@@ -771,11 +781,35 @@ export async function createLectureAction(formData: FormData): Promise<ActionRes
       };
     }
 
-    const duration_minutes = rawDuration ? Number(rawDuration) : null;
-    if (
-      duration_minutes !== null &&
-      (!Number.isInteger(duration_minutes) || duration_minutes <= 0)
-    ) {
+    let start_seconds = rawStart ? parseTimestampToSeconds(rawStart) : null;
+    if (start_seconds === null) {
+      start_seconds = parseYouTubeStartSeconds(rawYouTube);
+    }
+    const end_seconds = rawEnd ? parseTimestampToSeconds(rawEnd) : null;
+
+    if (Number.isNaN(start_seconds) || (start_seconds !== null && start_seconds < 0)) {
+      return { error: "Start time must be like 3:44:18, 45:30, 1h20m, or seconds." };
+    }
+    if (Number.isNaN(end_seconds) || (end_seconds !== null && end_seconds <= 0)) {
+      return { error: "End time must be like 5:12:00, 1:10:00, or seconds." };
+    }
+    if (start_seconds !== null && end_seconds !== null && end_seconds <= start_seconds) {
+      return { error: "End time must be after Start time." };
+    }
+
+    // Auto-calculate clip duration whenever manual duration is left blank.
+    let duration_minutes = rawDuration ? Number(rawDuration) : null;
+    if (duration_minutes === null) {
+      if (end_seconds !== null) {
+        const span = end_seconds - (start_seconds ?? 0);
+        if (span > 0) duration_minutes = Math.max(1, Math.ceil(span / 60));
+      } else {
+        const totalSec = await fetchYouTubeDurationSeconds(youtube_id);
+        if (totalSec && totalSec > (start_seconds ?? 0)) {
+          duration_minutes = Math.max(1, Math.ceil((totalSec - (start_seconds ?? 0)) / 60));
+        }
+      }
+    } else if (!Number.isInteger(duration_minutes) || duration_minutes <= 0) {
       return { error: "Duration must be a positive number of minutes." };
     }
 
@@ -787,7 +821,7 @@ export async function createLectureAction(formData: FormData): Promise<ActionRes
       .limit(1)
       .maybeSingle();
 
-    const { error } = await supabase.from("lectures").insert({
+    const basePayload = {
       chapter_id,
       title,
       youtube_id,
@@ -795,11 +829,35 @@ export async function createLectureAction(formData: FormData): Promise<ActionRes
       duration_minutes,
       sort_order: (last?.sort_order ?? 0) + 1,
       published,
+    };
+
+    let { error } = await supabase.from("lectures").insert({
+      ...basePayload,
+      start_seconds,
+      end_seconds,
     });
+
+    // Safe fallback if migration 20261231001000 hasn't been run yet.
+    if (error && (error.message.includes("start_seconds") || error.message.includes("end_seconds"))) {
+      const retry = await supabase.from("lectures").insert(basePayload);
+      error = retry.error;
+      if (!error && (start_seconds !== null || end_seconds !== null)) {
+        revalidateAll([`/admin/chapters/${chapter_id}`]);
+        return {
+          ok: true,
+          message: "Lecture added (run the latest SQL migration to enable start/end clip timestamps).",
+        };
+      }
+    }
 
     if (error) return { error: formatDbError(error, "lecture") };
     revalidateAll([`/admin/chapters/${chapter_id}`]);
-    return { ok: true, message: "Lecture added." };
+    return {
+      ok: true,
+      message: duration_minutes
+        ? `Lecture added (${duration_minutes} min).`
+        : "Lecture added.",
+    };
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Could not add lecture." };
   }
@@ -811,30 +869,67 @@ export async function updateLectureAction(formData: FormData): Promise<ActionRes
     const id = String(formData.get("id") ?? "");
     const chapter_id = String(formData.get("chapter_id") ?? "");
     const title = String(formData.get("title") ?? "").trim();
-    const youtube_id = parseYouTubeId(String(formData.get("youtube_id") ?? ""));
+    const rawYouTube = String(formData.get("youtube_id") ?? "").trim();
+    const youtube_id = parseYouTubeId(rawYouTube);
     const faculty = String(formData.get("faculty") ?? "").trim();
     const rawDuration = String(formData.get("duration_minutes") ?? "").trim();
+    const rawStart = String(formData.get("start_time") ?? "").trim();
+    const rawEnd = String(formData.get("end_time") ?? "").trim();
 
     if (!isUuid(id) || !title || !youtube_id) {
       return { error: "Title and a valid YouTube URL or 11-char ID are required." };
     }
 
-    const duration_minutes = rawDuration ? Number(rawDuration) : null;
-    if (
-      duration_minutes !== null &&
-      (!Number.isInteger(duration_minutes) || duration_minutes <= 0)
-    ) {
+    let start_seconds = rawStart ? parseTimestampToSeconds(rawStart) : null;
+    if (start_seconds === null) {
+      start_seconds = parseYouTubeStartSeconds(rawYouTube);
+    }
+    const end_seconds = rawEnd ? parseTimestampToSeconds(rawEnd) : null;
+
+    if (Number.isNaN(start_seconds) || (start_seconds !== null && start_seconds < 0)) {
+      return { error: "Start time must be like 3:44:18, 45:30, 1h20m, or seconds." };
+    }
+    if (Number.isNaN(end_seconds) || (end_seconds !== null && end_seconds <= 0)) {
+      return { error: "End time must be like 5:12:00, 1:10:00, or seconds." };
+    }
+    if (start_seconds !== null && end_seconds !== null && end_seconds <= start_seconds) {
+      return { error: "End time must be after Start time." };
+    }
+
+    let duration_minutes = rawDuration ? Number(rawDuration) : null;
+    if (duration_minutes === null) {
+      if (end_seconds !== null) {
+        const span = end_seconds - (start_seconds ?? 0);
+        if (span > 0) duration_minutes = Math.max(1, Math.ceil(span / 60));
+      } else {
+        const totalSec = await fetchYouTubeDurationSeconds(youtube_id);
+        if (totalSec && totalSec > (start_seconds ?? 0)) {
+          duration_minutes = Math.max(1, Math.ceil((totalSec - (start_seconds ?? 0)) / 60));
+        }
+      }
+    } else if (!Number.isInteger(duration_minutes) || duration_minutes <= 0) {
       return { error: "Duration must be a positive number of minutes." };
     }
 
-    const { error } = await supabase
+    const basePayload = { title, youtube_id, faculty, duration_minutes };
+    let { error } = await supabase
       .from("lectures")
-      .update({ title, youtube_id, faculty, duration_minutes })
+      .update({ ...basePayload, start_seconds, end_seconds })
       .eq("id", id);
+
+    if (error && (error.message.includes("start_seconds") || error.message.includes("end_seconds"))) {
+      const retry = await supabase.from("lectures").update(basePayload).eq("id", id);
+      error = retry.error;
+    }
 
     if (error) return { error: formatDbError(error, "lecture") };
     revalidateAll([`/admin/chapters/${chapter_id}`]);
-    return { ok: true, message: "Lecture updated." };
+    return {
+      ok: true,
+      message: duration_minutes
+        ? `Lecture updated (${duration_minutes} min).`
+        : "Lecture updated.",
+    };
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Could not update lecture." };
   }

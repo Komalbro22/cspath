@@ -18,10 +18,11 @@ import { ChapterTabsShell } from "@/components/ChapterTabsShell";
 import { ReportButton } from "@/components/ReportButton";
 import { formatBytes } from "@/lib/format";
 import { resolveChapterBySlugs } from "@/lib/supabase/chapterQueries";
+import { getCachedChapterOverviewContent } from "@/lib/supabase/publicCache";
 import { createClient } from "@/lib/supabase/server";
 import { siteConfig } from "@/lib/siteConfig";
-
-export const dynamic = "force-dynamic";
+import { buildYouTubeEmbedUrl, formatSecondsToTimestamp } from "@/lib/validation";
+import type { LectureRow } from "@/lib/supabase/types";
 
 type PageProps = {
   params: Promise<{ course: string; paper: string; chapter: string }>;
@@ -58,29 +59,75 @@ export default async function ChapterOverviewPage({ params }: PageProps) {
   if (resolved.status === "not_found") notFound();
 
   const { ctx } = resolved;
-  const supabase = await createClient();
 
-  const [{ data: lectures }, { data: notes }, communityRes] = await Promise.all([
-    supabase
-      .from("lectures")
-      .select("id, title, youtube_id, faculty, duration_minutes")
-      .eq("chapter_id", ctx.chapter.id)
-      .order("sort_order", { ascending: true })
-      .order("created_at", { ascending: true }),
-    supabase
-      .from("notes")
-      .select("id, title, source_url, author")
-      .eq("chapter_id", ctx.chapter.id)
-      .order("sort_order", { ascending: true })
-      .order("created_at", { ascending: true }),
-    supabase.rpc("get_approved_chapter_submissions", {
-      p_chapter_id: ctx.chapter.id,
-    }),
-  ]);
+  let lectureList: Array<
+    Pick<
+      LectureRow,
+      | "id"
+      | "title"
+      | "youtube_id"
+      | "faculty"
+      | "duration_minutes"
+      | "start_seconds"
+      | "end_seconds"
+    >
+  > = [];
+  let noteList: Array<{ id: string; title: string; source_url: string; author: string }> = [];
+  let communityList: Array<{
+    id: string;
+    kind: string;
+    title: string;
+    source_url: string | null;
+    original_filename: string | null;
+    file_size_bytes: number | null;
+    contributor_name: string;
+    source_attribution: string;
+    created_at: string;
+  }> = [];
 
-  const lectureList = lectures ?? [];
-  const noteList = notes ?? [];
-  const communityList = communityRes.error ? [] : (communityRes.data ?? []);
+  if (!ctx.isAdmin) {
+    const cached = await getCachedChapterOverviewContent(ctx.chapter.id);
+    lectureList = cached.lectures;
+    noteList = cached.notes;
+    communityList = cached.community;
+  } else {
+    const supabase = await createClient();
+    const [lecRes, noteRes, commRes] = await Promise.all([
+      supabase
+        .from("lectures")
+        .select("id, title, youtube_id, faculty, duration_minutes, start_seconds, end_seconds")
+        .eq("chapter_id", ctx.chapter.id)
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: true }),
+      supabase
+        .from("notes")
+        .select("id, title, source_url, author")
+        .eq("chapter_id", ctx.chapter.id)
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: true }),
+      supabase.rpc("get_approved_chapter_submissions", {
+        p_chapter_id: ctx.chapter.id,
+      }),
+    ]);
+
+    if (lecRes.error) {
+      const fb = await supabase
+        .from("lectures")
+        .select("id, title, youtube_id, faculty, duration_minutes")
+        .eq("chapter_id", ctx.chapter.id)
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: true });
+      lectureList = (fb.data ?? []).map((l) => ({
+        ...l,
+        start_seconds: null,
+        end_seconds: null,
+      }));
+    } else {
+      lectureList = lecRes.data ?? [];
+    }
+    noteList = noteRes.data ?? [];
+    communityList = commRes.error ? [] : (commRes.data ?? []);
+  }
 
   const quickLinks = [
     ctx.tabs.hasNote && {
@@ -142,10 +189,15 @@ export default async function ChapterOverviewPage({ params }: PageProps) {
                 >
                   <div className="aspect-video w-full bg-black">
                     <iframe
-                      src={`https://www.youtube-nocookie.com/embed/${lec.youtube_id}`}
+                      src={buildYouTubeEmbedUrl(
+                        lec.youtube_id,
+                        lec.start_seconds,
+                        lec.end_seconds
+                      )}
                       title={lec.title}
                       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                       allowFullScreen
+                      loading="lazy"
                       className="h-full w-full border-0"
                     />
                   </div>
@@ -155,9 +207,18 @@ export default async function ChapterOverviewPage({ params }: PageProps) {
                       <p className="flex flex-wrap items-center gap-2.5 text-xs text-ink-muted">
                         {lec.faculty && <span>{lec.faculty}</span>}
                         {lec.duration_minutes && (
-                          <span className="inline-flex items-center gap-1">
+                          <span className="inline-flex items-center gap-1 tabular-nums">
                             <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                             {lec.duration_minutes} min
+                          </span>
+                        )}
+                        {(lec.start_seconds || lec.end_seconds) && (
+                          <span className="rounded-md bg-primary-soft px-2 py-0.5 text-[11px] font-semibold text-primary-text tabular-nums">
+                            {lec.start_seconds && lec.end_seconds
+                              ? `Clip: ${formatSecondsToTimestamp(lec.start_seconds)} – ${formatSecondsToTimestamp(lec.end_seconds)}`
+                              : lec.start_seconds
+                                ? `Starts at ${formatSecondsToTimestamp(lec.start_seconds)}`
+                                : `Ends at ${formatSecondsToTimestamp(lec.end_seconds!)}`}
                           </span>
                         )}
                       </p>

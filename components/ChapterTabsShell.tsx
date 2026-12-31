@@ -99,7 +99,7 @@ export function ChapterTabsShell({
               {pageTitle ?? chapter.title}
             </h1>
             <p className="text-sm text-ink-muted tabular-nums">
-              {Number(chapter.effort_hours)} estimated hrs
+              Est. ~{Number(chapter.effort_hours)} hrs (rough)
               {chapter.weightage > 0 ? ` · ${chapter.weightage}% exam weightage` : ""}
             </p>
           </div>
@@ -114,39 +114,44 @@ export function ChapterTabsShell({
           )}
 
           {visibleTabs.length > 1 && (
-            <nav
-              aria-label="Chapter sections"
-              className="flex flex-wrap items-center gap-1.5 pt-2"
-            >
-              {visibleTabs.map((t) => {
-                const active = t.key === activeTab;
-                return (
-                  <Link
-                    key={t.key}
-                    href={t.href}
-                    aria-current={active ? "page" : undefined}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors sm:text-sm ${
-                      active
-                        ? "bg-primary text-white"
-                        : "border border-border bg-surface text-ink-muted hover:text-ink hover:bg-surface-muted"
-                    }`}
-                  >
-                    <span>{t.label}</span>
-                    {t.badge && (
-                      <span
-                        className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-                          active
-                            ? "bg-white/20 text-white"
-                            : "bg-accent-soft text-accent-text"
-                        }`}
-                      >
-                        {t.badge}
-                      </span>
-                    )}
-                  </Link>
-                );
-              })}
-            </nav>
+            <div className="space-y-1.5 pt-2">
+              <nav
+                aria-label="Chapter sections"
+                className="flex flex-wrap items-center gap-1.5"
+              >
+                {visibleTabs.map((t) => {
+                  const active = t.key === activeTab;
+                  return (
+                    <Link
+                      key={t.key}
+                      href={t.href}
+                      aria-current={active ? "page" : undefined}
+                      className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors sm:text-sm ${
+                        active
+                          ? "bg-primary text-white"
+                          : "border border-border bg-surface text-ink-muted hover:text-ink hover:bg-surface-muted"
+                      }`}
+                    >
+                      <span>{t.label}</span>
+                      {t.badge && (
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                            active
+                              ? "bg-white/20 text-white"
+                              : "bg-accent-soft text-accent-text"
+                          }`}
+                        >
+                          {t.badge}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </nav>
+              <p className="text-[11px] text-ink-muted">
+                Tabs show only sections published for this chapter.
+              </p>
+            </div>
           )}
         </Container>
       </section>

@@ -5,14 +5,20 @@ import { ChapterTabsShell } from "@/components/ChapterTabsShell";
 import { PrintNoteButton } from "@/components/PrintNoteButton";
 import { formatISTDate } from "@/lib/date";
 import { resolveChapterBySlugs } from "@/lib/supabase/chapterQueries";
+import { getCachedPublicStudyNote } from "@/lib/supabase/publicCache";
 import { createClient } from "@/lib/supabase/server";
 import { siteConfig } from "@/lib/siteConfig";
-
-export const dynamic = "force-dynamic";
 
 type PageProps = {
   params: Promise<{ course: string; paper: string; chapter: string }>;
 };
+
+function buildNoteTitle(noteTitle: string, courseName: string, paperCode: string) {
+  const hasLabel = /study\s+notes/i.test(noteTitle);
+  return hasLabel
+    ? `${noteTitle} | ${courseName} Paper ${paperCode}`
+    : `${noteTitle} — Study Notes | ${courseName} Paper ${paperCode}`;
+}
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { course, paper, chapter } = await params;
@@ -20,12 +26,15 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   if (resolved.status !== "ok") return { title: "Study Notes" };
 
   const { ctx } = resolved;
-  const supabase = await createClient();
-  const { data: note } = await supabase
-    .from("study_notes")
-    .select("title, summary, published, updated_at")
-    .eq("chapter_id", ctx.chapter.id)
-    .maybeSingle();
+  const note = ctx.isAdmin
+    ? (
+        await (await createClient())
+          .from("study_notes")
+          .select("title, summary, published, updated_at")
+          .eq("chapter_id", ctx.chapter.id)
+          .maybeSingle()
+      ).data
+    : await getCachedPublicStudyNote(ctx.chapter.id);
 
   if (!note || (!note.published && !ctx.isAdmin)) return { title: "Study Notes" };
 
@@ -38,7 +47,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     `Concise study notes for ${ctx.chapter.title} (${ctx.course.short_name} Paper ${ctx.paper.code}).`;
 
   return {
-    title: `${note.title} — Study Notes | ${ctx.course.short_name} Paper ${ctx.paper.code}`,
+    title: buildNoteTitle(note.title, ctx.course.short_name, ctx.paper.code),
     description,
     alternates: { canonical },
     openGraph: {
@@ -60,19 +69,24 @@ export default async function ChapterNotesPage({ params }: PageProps) {
   if (resolved.status === "not_found") notFound();
 
   const { ctx } = resolved;
-  const supabase = await createClient();
-  const { data: note, error } = await supabase
-    .from("study_notes")
-    .select("*")
-    .eq("chapter_id", ctx.chapter.id)
-    .maybeSingle();
+  const note = ctx.isAdmin
+    ? (
+        await (await createClient())
+          .from("study_notes")
+          .select("*")
+          .eq("chapter_id", ctx.chapter.id)
+          .maybeSingle()
+      ).data
+    : await getCachedPublicStudyNote(ctx.chapter.id);
 
-  if (error || !note || (!note.published && !ctx.isAdmin)) {
+  if (!note || (!note.published && !ctx.isAdmin)) {
     notFound();
   }
 
   const isDraft = !note.published || ctx.isDraftPreview;
   if (isDraft) noStore();
+
+  const showLegend = /badge-(?:hq|sub|trap)/.test(note.sanitized_html);
 
   return (
     <ChapterTabsShell ctx={ctx} activeTab="notes" pageTitle={note.title}>
@@ -101,6 +115,30 @@ export default async function ChapterNotesPage({ params }: PageProps) {
           </div>
           <PrintNoteButton />
         </div>
+
+        {showLegend && (
+          <div className="no-print flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-border bg-surface-muted/60 px-4 py-2.5 text-[11px] text-ink-muted">
+            <span className="font-semibold text-ink">Tag guide:</span>
+            <span>
+              <strong className="rounded bg-[#ffe4e6] px-1.5 py-0.5 text-[#9f1239]">
+                HIDDEN Q
+              </strong>{" "}
+              likely exam question
+            </span>
+            <span>
+              <strong className="rounded bg-[#ccfbf1] px-1.5 py-0.5 text-[#0f766e]">
+                BOOK SUB
+              </strong>{" "}
+              ICSI module sub-topic
+            </span>
+            <span>
+              <strong className="rounded bg-[#ffedd5] px-1.5 py-0.5 text-[#9a3412]">
+                EXAM TRAP
+              </strong>{" "}
+              common mistake / typo
+            </span>
+          </div>
+        )}
 
         <div
           className="cs-study-note"

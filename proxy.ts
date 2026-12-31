@@ -10,18 +10,40 @@ function isProtectedPath(pathname: string): boolean {
   );
 }
 
+function hasSupabaseAuthCookie(request: NextRequest): boolean {
+  return request.cookies
+    .getAll()
+    .some((c) => /^sb-.+-auth-token/.test(c.name) && Boolean(c.value));
+}
+
 /**
  * Next.js 16 request proxy:
- * - Refreshes the Supabase auth session cookie on every matching request.
- * - Redirects unauthenticated visitors away from /dashboard, /onboarding, and /admin.
- * - Note: role authorization is enforced BOTH here (for /admin) AND inside every
- *   Server Component and Server Action, plus Postgres RLS.
+ * - On public routes with NO Supabase auth cookie, skips Auth server round-trips completely.
+ * - On protected routes OR when an auth cookie exists, refreshes session & verifies via getUser().
+ * - Redirects unauthenticated visitors away from /dashboard, /onboarding, /settings, /contribute, and /admin.
  */
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
 
   if (!hasSupabaseEnv()) {
     return response;
+  }
+
+  const { pathname, search } = request.nextUrl;
+  const protectedRoute = isProtectedPath(pathname);
+  const hasAuthCookie = hasSupabaseAuthCookie(request);
+
+  // Fast path: anonymous visitor on a public route — zero network calls!
+  if (!protectedRoute && !hasAuthCookie) {
+    return response;
+  }
+
+  // Protected route with no auth cookie — redirect straight to /login without waiting on Auth API.
+  if (protectedRoute && !hasAuthCookie) {
+    const loginUrl = request.nextUrl.clone();
+    loginUrl.pathname = "/login";
+    loginUrl.search = `?next=${encodeURIComponent(pathname + search)}`;
+    return NextResponse.redirect(loginUrl);
   }
 
   const { url, key } = getSupabaseEnv();
@@ -48,9 +70,7 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const { pathname, search } = request.nextUrl;
-
-  if (isProtectedPath(pathname) && !user) {
+  if (protectedRoute && !user) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
     loginUrl.search = `?next=${encodeURIComponent(pathname + search)}`;
@@ -65,7 +85,6 @@ export async function proxy(request: NextRequest) {
         .eq("id", user.id)
         .maybeSingle();
 
-      // Fall back to role-only check if Part 1 migration hasn't been applied yet.
       let allowed = Boolean(
         profile && profile.role === "admin" && !profile.is_blocked
       );

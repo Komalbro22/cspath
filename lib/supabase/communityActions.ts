@@ -1,7 +1,8 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { createClient } from "./server";
+import { PUBLIC_CACHE_TAG } from "./publicCache";
 import { isUuid } from "@/lib/validation";
 import type { ActionResult } from "./adminActions";
 
@@ -45,6 +46,8 @@ export async function reviewSubmissionAction(
 
     if (error) return { error: error.message };
 
+    revalidateTag(PUBLIC_CACHE_TAG, { expire: 0 });
+    revalidatePath("/");
     revalidatePath("/admin");
     revalidatePath("/admin/submissions");
     revalidatePath("/admin/logs");
@@ -81,6 +84,8 @@ export async function resolveReportAction(
 
     if (error) return { error: error.message };
 
+    revalidateTag(PUBLIC_CACHE_TAG, { expire: 0 });
+    revalidatePath("/");
     revalidatePath("/admin");
     revalidatePath("/admin/reports");
     revalidatePath("/admin/submissions");

@@ -4,10 +4,9 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { ChapterTabsShell } from "@/components/ChapterTabsShell";
 import { QuestionsListClient } from "@/components/QuestionsListClient";
 import { resolveChapterBySlugs } from "@/lib/supabase/chapterQueries";
+import { getCachedPublicQuestions } from "@/lib/supabase/publicCache";
 import { createClient } from "@/lib/supabase/server";
 import { siteConfig } from "@/lib/siteConfig";
-
-export const dynamic = "force-dynamic";
 
 type PageProps = {
   params: Promise<{ course: string; paper: string; chapter: string }>;
@@ -49,17 +48,18 @@ export default async function ChapterQuestionsPage({ params }: PageProps) {
   if (resolved.status === "not_found") notFound();
 
   const { ctx } = resolved;
-  const supabase = await createClient();
-  const { data: questions, error } = await supabase
-    .from("chapter_questions")
-    .select("*")
-    .eq("chapter_id", ctx.chapter.id)
-    .order("sort_order", { ascending: true })
-    .order("created_at", { ascending: true });
-
-  const list = error
-    ? []
-    : (questions ?? []).filter((q) => q.published || ctx.isAdmin);
+  const list = ctx.isAdmin
+    ? (
+        (
+          await (await createClient())
+            .from("chapter_questions")
+            .select("*")
+            .eq("chapter_id", ctx.chapter.id)
+            .order("sort_order", { ascending: true })
+            .order("created_at", { ascending: true })
+        ).data ?? []
+      )
+    : await getCachedPublicQuestions(ctx.chapter.id);
 
   if (list.length === 0) {
     notFound();
@@ -76,6 +76,10 @@ export default async function ChapterQuestionsPage({ params }: PageProps) {
       pageTitle={`${ctx.chapter.title} — Questions`}
     >
       <div className="mx-auto max-w-4xl space-y-6">
+        <p className="no-print text-xs text-ink-muted">
+          Click any question to reveal its answer. Printing opens all answers
+          automatically.
+        </p>
         <h2 className="hidden print:block text-2xl font-bold text-black">
           {ctx.course.short_name} · Paper {ctx.paper.code} · {ctx.chapter.title} — Questions
         </h2>

@@ -5,10 +5,9 @@ import { ChapterTabsShell } from "@/components/ChapterTabsShell";
 import { PrintNoteButton } from "@/components/PrintNoteButton";
 import { formatISTDate } from "@/lib/date";
 import { resolveChapterBySlugs } from "@/lib/supabase/chapterQueries";
+import { getCachedPublicFormats } from "@/lib/supabase/publicCache";
 import { createClient } from "@/lib/supabase/server";
 import { siteConfig } from "@/lib/siteConfig";
-
-export const dynamic = "force-dynamic";
 
 type PageProps = {
   params: Promise<{ course: string; paper: string; chapter: string }>;
@@ -50,17 +49,18 @@ export default async function ChapterFormatsPage({ params }: PageProps) {
   if (resolved.status === "not_found") notFound();
 
   const { ctx } = resolved;
-  const supabase = await createClient();
-  const { data: formats, error } = await supabase
-    .from("chapter_formats")
-    .select("*")
-    .eq("chapter_id", ctx.chapter.id)
-    .order("sort_order", { ascending: true })
-    .order("created_at", { ascending: true });
-
-  const list = error
-    ? []
-    : (formats ?? []).filter((f) => f.published || ctx.isAdmin);
+  const list = ctx.isAdmin
+    ? (
+        (
+          await (await createClient())
+            .from("chapter_formats")
+            .select("*")
+            .eq("chapter_id", ctx.chapter.id)
+            .order("sort_order", { ascending: true })
+            .order("created_at", { ascending: true })
+        ).data ?? []
+      )
+    : await getCachedPublicFormats(ctx.chapter.id);
 
   if (list.length === 0) {
     notFound();

@@ -11,8 +11,6 @@ import {
 import { getPublishedCourseWithPapers } from "@/lib/supabase/queries";
 import type { PaperRow } from "@/lib/supabase/types";
 
-export const dynamic = "force-dynamic";
-
 type PageProps = {
   params: Promise<{ course: string }>;
 };

@@ -1,5 +1,11 @@
+import { cache } from "react";
+import { cookies } from "next/headers";
 import { createClient } from "./server";
 import { hasSupabaseEnv } from "./config";
+import {
+  getCachedCourseWithPapers,
+  getCachedPublishedCourses,
+} from "./publicCache";
 import type {
   CourseRow,
   PaperRow,
@@ -12,12 +18,26 @@ export interface AuthContext {
   profile: ProfileRow;
 }
 
+async function hasAuthCookie(): Promise<boolean> {
+  try {
+    const store = await cookies();
+    return store
+      .getAll()
+      .some((c) => /^sb-.+-auth-token/.test(c.name) && Boolean(c.value));
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Fetches the authenticated user via Auth server verification (getUser) and their own profile.
+ * Request-deduped authenticated user + profile lookup.
+ * Skips Auth server completely when no Supabase auth cookie is present.
  * Never trusts getSession() alone for authorization.
  */
-export async function getAuthContext(): Promise<AuthContext | null> {
+export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
   if (!hasSupabaseEnv()) return null;
+  if (!(await hasAuthCookie())) return null;
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -35,90 +55,27 @@ export async function getAuthContext(): Promise<AuthContext | null> {
   if (profileError || !profile) return null;
 
   return { user, profile };
-}
+});
 
 /**
- * Public catalogue reads — protected by RLS so only published content is ever returned
- * for anon and student callers.
+ * Public catalogue reads — served via cookie-free unstable_cache (tag: "public-content").
+ * Invalidated instantly on every admin mutation.
  */
-export async function getPublishedCourses(): Promise<{
-  courses: CourseRow[];
-  tableReady: boolean;
-}> {
-  if (!hasSupabaseEnv()) return { courses: [], tableReady: false };
-
-  try {
-    const supabase = await createClient();
-    const { data, error } = await supabase
-      .from("courses")
-      .select("*")
-      .eq("published", true)
-      .order("sort_order", { ascending: true });
-
-    if (error) {
-      return { courses: [], tableReady: false };
-    }
-
-    return { courses: data ?? [], tableReady: true };
-  } catch {
-    return { courses: [], tableReady: false };
+export const getPublishedCourses = cache(
+  async (): Promise<{ courses: CourseRow[]; tableReady: boolean }> => {
+    return getCachedPublishedCourses();
   }
-}
+);
 
-export async function getPublishedCourseWithPapers(slug: string): Promise<{
-  course: CourseRow | null;
-  papers: PaperRow[];
-  chapterCounts: Record<string, number>;
-  tableReady: boolean;
-}> {
-  if (!hasSupabaseEnv()) {
-    return { course: null, papers: [], chapterCounts: {}, tableReady: false };
+export const getPublishedCourseWithPapers = cache(
+  async (
+    slug: string
+  ): Promise<{
+    course: CourseRow | null;
+    papers: PaperRow[];
+    chapterCounts: Record<string, number>;
+    tableReady: boolean;
+  }> => {
+    return getCachedCourseWithPapers(slug);
   }
-
-  try {
-    const supabase = await createClient();
-    const { data: course, error: courseError } = await supabase
-      .from("courses")
-      .select("*")
-      .eq("slug", slug)
-      .eq("published", true)
-      .maybeSingle();
-
-    if (courseError) {
-      return { course: null, papers: [], chapterCounts: {}, tableReady: false };
-    }
-
-    if (!course) {
-      return { course: null, papers: [], chapterCounts: {}, tableReady: true };
-    }
-
-    const { data: papers } = await supabase
-      .from("papers")
-      .select("*")
-      .eq("course_id", course.id)
-      .eq("published", true)
-      .order("sort_order", { ascending: true });
-
-    const paperList = papers ?? [];
-    const chapterCounts: Record<string, number> = {};
-
-    if (paperList.length > 0) {
-      const { data: chapters } = await supabase
-        .from("chapters")
-        .select("paper_id")
-        .in(
-          "paper_id",
-          paperList.map((p) => p.id)
-        )
-        .eq("published", true);
-
-      for (const ch of chapters ?? []) {
-        chapterCounts[ch.paper_id] = (chapterCounts[ch.paper_id] ?? 0) + 1;
-      }
-    }
-
-    return { course, papers: paperList, chapterCounts, tableReady: true };
-  } catch {
-    return { course: null, papers: [], chapterCounts: {}, tableReady: false };
-  }
-}
+);

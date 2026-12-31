@@ -4,9 +4,7 @@ import { ArrowRight, BookOpen, HelpCircle } from "lucide-react";
 import { Badge, Container } from "@/components/ui/Primitives";
 import { formatISTDate } from "@/lib/date";
 import { siteConfig } from "@/lib/siteConfig";
-import { createClient } from "@/lib/supabase/server";
-
-export const dynamic = "force-dynamic";
+import { getCachedQuestionsIndexData } from "@/lib/supabase/publicCache";
 
 export const metadata: Metadata = {
   title: "Practice Questions",
@@ -22,34 +20,8 @@ export const metadata: Metadata = {
 };
 
 export default async function QuestionsIndexPage() {
-  const supabase = await createClient();
-
-  const [coursesRes, papersRes, chaptersRes, questionsRes] = await Promise.all([
-    supabase
-      .from("courses")
-      .select("id, slug, short_name, sort_order")
-      .eq("published", true)
-      .order("sort_order", { ascending: true }),
-    supabase
-      .from("papers")
-      .select("id, course_id, slug, code, title, sort_order")
-      .eq("published", true)
-      .order("sort_order", { ascending: true }),
-    supabase
-      .from("chapters")
-      .select("id, paper_id, slug, title, sort_order")
-      .eq("published", true)
-      .order("sort_order", { ascending: true }),
-    supabase
-      .from("chapter_questions")
-      .select("chapter_id, updated_at")
-      .eq("published", true),
-  ]);
-
-  const courses = coursesRes.error ? [] : (coursesRes.data ?? []);
-  const papers = papersRes.error ? [] : (papersRes.data ?? []);
-  const chapters = chaptersRes.error ? [] : (chaptersRes.data ?? []);
-  const questions = questionsRes.error ? [] : (questionsRes.data ?? []);
+  const { courses, papers, chapters, questions } =
+    await getCachedQuestionsIndexData();
 
   const courseById = new Map(courses.map((c) => [c.id, c]));
   const paperById = new Map(papers.map((p) => [p.id, p]));
@@ -138,7 +110,8 @@ export default async function QuestionsIndexPage() {
           </h1>
           <p className="text-base text-ink-muted">
             Answers stay hidden until you click them, and printing automatically
-            includes every answer. Grouped by paper.
+            includes every answer. More levels and chapters are being added
+            progressively.
           </p>
         </div>
 

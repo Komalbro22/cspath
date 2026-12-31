@@ -62,7 +62,7 @@ export function Navbar() {
     { href: "/courses", label: "Courses" },
     { href: "/notes", label: "Notes" },
     { href: "/questions", label: "Questions" },
-    { href: "/#planner", label: "Planner" },
+    { href: "/#planner", label: "Calculator" },
   ];
 
   const isActive = (href: string) =>
