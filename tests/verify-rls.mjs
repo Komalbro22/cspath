@@ -744,6 +744,7 @@ try {
     ["admin_resolve_report", () => clientA.rpc("admin_resolve_report", { p_report_id: "00000000-0000-0000-0000-000000000000", p_resolution: "keep" })],
     ["admin_list_orphan_submission_files", () => clientA.rpc("admin_list_orphan_submission_files")],
     ["admin_log_cleanup", () => clientA.rpc("admin_log_cleanup", { p_deleted_count: 1 })],
+    ["admin_storage_usage", () => clientA.rpc("admin_storage_usage")],
   ];
   for (const [rpcName, call] of part2AdminRpcs) {
     const { error: rpcErr } = await call();

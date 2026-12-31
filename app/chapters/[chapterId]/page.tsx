@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import {
   ArrowLeft,
   Clock,
+  Download,
   ExternalLink,
   FileText,
   PlayCircle,
@@ -12,6 +13,7 @@ import {
 } from "lucide-react";
 import { Container, PageHeader } from "@/components/ui/Primitives";
 import { ReportButton } from "@/components/ReportButton";
+import { formatBytes } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { isUuid } from "@/lib/validation";
 
@@ -38,12 +40,6 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       ? `Lectures, notes, and approved community submissions for ${chapter.title}.`
       : "Chapter study resources.",
   };
-}
-
-function formatBytes(bytes: number | null): string {
-  if (!bytes || bytes <= 0) return "";
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 export default async function ChapterPage({ params }: PageProps) {
@@ -226,25 +222,30 @@ export default async function ChapterPage({ params }: PageProps) {
                   className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="space-y-0.5 min-w-0">
-                    <a
-                      href={note.source_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-base font-semibold text-ink hover:text-primary-text hover:underline"
-                    >
-                      <span>{note.title}</span>
-                      <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    </a>
+                    <p className="text-base font-semibold text-ink break-words">
+                      {note.title}
+                    </p>
                     {note.author && (
                       <p className="text-xs text-ink-muted">Source: {note.author}</p>
                     )}
                   </div>
-                  <ReportButton
-                    itemType="note"
-                    itemId={note.id}
-                    itemTitle={note.title}
-                    signedIn={Boolean(user)}
-                  />
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <a
+                      href={note.source_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-semibold text-white hover:bg-primary-hover"
+                    >
+                      Open
+                      <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    </a>
+                    <ReportButton
+                      itemType="note"
+                      itemId={note.id}
+                      itemTitle={note.title}
+                      signedIn={Boolean(user)}
+                    />
+                  </div>
                 </li>
               ))}
             </ul>
@@ -280,47 +281,58 @@ export default async function ChapterPage({ params }: PageProps) {
                   key={sub.id}
                   className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between"
                 >
-                  <div className="space-y-0.5 min-w-0">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-base font-semibold text-ink break-words">
+                        {sub.title}
+                      </p>
+                      {sub.kind === "pdf" ? (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-primary-soft px-1.5 py-0.5 text-[10px] font-bold uppercase text-primary-text shrink-0">
+                          PDF
+                          {sub.file_size_bytes
+                            ? ` · ${formatBytes(sub.file_size_bytes)}`
+                            : ""}
+                        </span>
+                      ) : (
+                        <span className="inline-flex rounded-md bg-surface-muted px-1.5 py-0.5 text-[10px] font-bold uppercase text-ink-muted shrink-0">
+                          Link
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-ink-muted">
+                      Contributed by <strong className="text-ink">{sub.contributor_name}</strong>
+                      {sub.source_attribution
+                        ? ` · Source: ${sub.source_attribution}`
+                        : ""}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
                     {sub.kind === "pdf" ? (
                       <a
-                        href={`/api/submissions/${sub.id}/file`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 text-base font-semibold text-ink hover:text-primary-text hover:underline"
+                        href={`/api/submissions/${sub.id}/file?download=1`}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-semibold text-white hover:bg-primary-hover"
                       >
-                        <span>{sub.title}</span>
-                        <span className="rounded-md bg-primary-soft px-1.5 py-0.5 text-[10px] font-bold uppercase text-primary-text">
-                          PDF
-                        </span>
-                        <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        Download
                       </a>
                     ) : (
                       <a
                         href={sub.source_url ?? "#"}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 text-base font-semibold text-ink hover:text-primary-text hover:underline"
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-semibold text-white hover:bg-primary-hover"
                       >
-                        <span>{sub.title}</span>
+                        Open
                         <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       </a>
                     )}
-                    <p className="text-xs text-ink-muted">
-                      Contributed by <strong className="text-ink">{sub.contributor_name}</strong>
-                      {sub.kind === "pdf" && sub.file_size_bytes
-                        ? ` · ${formatBytes(sub.file_size_bytes)}`
-                        : ""}
-                      {sub.source_attribution
-                        ? ` · Source: ${sub.source_attribution}`
-                        : ""}
-                    </p>
+                    <ReportButton
+                      itemType="submission"
+                      itemId={sub.id}
+                      itemTitle={sub.title}
+                      signedIn={Boolean(user)}
+                    />
                   </div>
-                  <ReportButton
-                    itemType="submission"
-                    itemId={sub.id}
-                    itemTitle={sub.title}
-                    signedIn={Boolean(user)}
-                  />
                 </li>
               ))}
             </ul>

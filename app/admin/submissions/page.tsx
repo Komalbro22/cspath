@@ -3,6 +3,8 @@ import { ChevronLeft, ChevronRight, ExternalLink, FileClock } from "lucide-react
 import { Breadcrumbs } from "@/components/admin/AdminPrimitives";
 import { SubmissionReviewControls } from "@/components/admin/SubmissionReviewControls";
 import { CleanupOrphansButton } from "@/components/admin/CleanupOrphansButton";
+import { StorageUsageCard } from "@/components/admin/StorageUsageBanner";
+import type { StorageUsagePayload } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { formatISTDateTime } from "@/lib/date";
 
@@ -66,7 +68,7 @@ export default async function AdminSubmissionsPage({
   const page = Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1);
 
   const supabase = await createClient();
-  const [subsRes, orphansRes] = await Promise.all([
+  const [subsRes, orphansRes, storageRes] = await Promise.all([
     supabase.rpc("admin_list_submissions", {
       p_status: status,
       p_page: page,
@@ -75,6 +77,7 @@ export default async function AdminSubmissionsPage({
     supabase.rpc("admin_list_orphan_submission_files", {
       p_older_than_hours: 24,
     }),
+    supabase.rpc("admin_storage_usage"),
   ]);
 
   const payload = !subsRes.error && subsRes.data
@@ -84,6 +87,10 @@ export default async function AdminSubmissionsPage({
   const total = payload?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const orphanCount = orphansRes.error ? 0 : (orphansRes.data?.length ?? 0);
+  const storageUsage =
+    !storageRes.error && storageRes.data
+      ? (storageRes.data as unknown as StorageUsagePayload)
+      : null;
 
   const buildHref = (next: { status?: string; page?: number }) => {
     const sp = new URLSearchParams();
@@ -128,6 +135,11 @@ export default async function AdminSubmissionsPage({
           has been run in Supabase SQL Editor.
         </div>
       )}
+
+      <StorageUsageCard
+        usage={storageUsage}
+        migrationError={Boolean(storageRes.error)}
+      />
 
       {/* Status tabs */}
       <div className="flex flex-wrap gap-1.5 rounded-2xl border border-border bg-surface p-3.5">

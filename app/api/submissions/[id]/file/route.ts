@@ -1,21 +1,27 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/adminServer";
+import { buildSafePdfFilename } from "@/lib/format";
 import { isUuid } from "@/lib/validation";
 
 /**
  * Serves PDFs from the private `submission-files` bucket via a short-lived
  * signed URL (60 seconds). Never exposes unpublished, pending, rejected, or
  * copyright-hidden files to non-owners/non-admins.
+ *
+ * Pass `?download=1` to force Content-Disposition: attachment with a readable,
+ * guaranteed non-empty ASCII-safe filename ending in `.pdf`.
  */
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
   if (!isUuid(id)) {
     return NextResponse.json({ error: "Invalid submission ID." }, { status: 400 });
   }
+
+  const isDownload = request.nextUrl.searchParams.get("download") === "1";
 
   let admin;
   try {
@@ -30,7 +36,7 @@ export async function GET(
   // Load submission metadata server-side.
   const { data: sub, error: subErr } = await admin
     .from("submissions")
-    .select("id, user_id, chapter_id, kind, file_path, status")
+    .select("id, user_id, chapter_id, kind, title, file_path, original_filename, status")
     .eq("id", id)
     .maybeSingle();
 
@@ -93,9 +99,17 @@ export async function GET(
     }
   }
 
+  const downloadFilename = isDownload
+    ? buildSafePdfFilename(sub.title, sub.original_filename, sub.id)
+    : undefined;
+
   const { data: signed, error: signErr } = await admin.storage
     .from("submission-files")
-    .createSignedUrl(sub.file_path, 60);
+    .createSignedUrl(
+      sub.file_path,
+      60,
+      downloadFilename ? { download: downloadFilename } : undefined
+    );
 
   if (signErr || !signed?.signedUrl) {
     return NextResponse.json(

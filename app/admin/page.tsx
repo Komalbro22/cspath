@@ -10,6 +10,8 @@ import {
   Users,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { StorageUsageCard } from "@/components/admin/StorageUsageBanner";
+import type { StorageUsagePayload } from "@/lib/format";
 import { getTodayInIST } from "@/lib/date";
 
 type DashboardCounts = {
@@ -39,6 +41,7 @@ export default async function AdminOverviewPage() {
 
   const [
     countsRes,
+    storageRes,
     { data: courses },
     { data: papers },
     { data: chapters },
@@ -48,6 +51,7 @@ export default async function AdminOverviewPage() {
     { count: notesCount },
   ] = await Promise.all([
     supabase.rpc("admin_dashboard_counts"),
+    supabase.rpc("admin_storage_usage"),
     supabase.from("courses").select("id, name, short_name, slug, published"),
     supabase
       .from("papers")
@@ -67,6 +71,10 @@ export default async function AdminOverviewPage() {
   const rpcCounts = !countsRes.error && countsRes.data
     ? (countsRes.data as unknown as DashboardCounts)
     : null;
+  const storageUsage =
+    !storageRes.error && storageRes.data
+      ? (storageRes.data as unknown as StorageUsagePayload)
+      : null;
 
   const courseList = courses ?? [];
   const paperList = papers ?? [];
@@ -361,6 +369,12 @@ export default async function AdminOverviewPage() {
       </section>
 
       {/* Syllabus summary */}
+      <StorageUsageCard
+        usage={storageUsage}
+        migrationError={Boolean(storageRes.error)}
+        showLinkToSubmissions
+      />
+
       <section aria-label="Syllabus summary" className="space-y-3">
         <h2 className="text-base font-bold text-ink">Syllabus coverage</h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

@@ -667,6 +667,10 @@ export type Database = {
         };
         Returns: undefined;
       };
+      admin_storage_usage: {
+        Args: Record<string, never>;
+        Returns: Json;
+      };
     };
     Enums: {
       [_ in never]: never;
