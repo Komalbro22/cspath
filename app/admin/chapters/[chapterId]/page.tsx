@@ -95,14 +95,25 @@ export default async function AdminChapterContentPage({
             links.
           </p>
         </div>
-        <PublishSwitch
-          published={chapter.published}
-          label={`Publish status for ${chapter.title}`}
-          onToggle={async (val) => {
-            "use server";
-            return toggleChapterPublishedAction(chapter.id, chapter.paper_id, val);
-          }}
-        />
+        <div className="flex flex-wrap items-center gap-2.5">
+          <a
+            href={`/chapters/${chapter.id}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border-strong bg-surface px-3 text-xs font-semibold text-ink hover:bg-surface-muted"
+          >
+            Preview as student
+            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+          </a>
+          <PublishSwitch
+            published={chapter.published}
+            label={`Publish status for ${chapter.title}`}
+            onToggle={async (val) => {
+              "use server";
+              return toggleChapterPublishedAction(chapter.id, chapter.paper_id, val);
+            }}
+          />
+        </div>
       </div>
 
       {/* Lectures */}

@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseEnv, getSupabaseEnv } from "@/lib/supabase/config";
 
-const PROTECTED_PREFIXES = ["/dashboard", "/onboarding", "/settings", "/admin"];
+const PROTECTED_PREFIXES = ["/dashboard", "/onboarding", "/settings", "/contribute", "/admin"];
 
 function isProtectedPath(pathname: string): boolean {
   return PROTECTED_PREFIXES.some(
@@ -59,13 +59,26 @@ export async function proxy(request: NextRequest) {
 
   if (pathname === "/admin" || pathname.startsWith("/admin/")) {
     if (user) {
-      const { data: profile } = await supabase
+      const { data: profile, error: profErr } = await supabase
         .from("profiles")
-        .select("role")
+        .select("role, is_blocked")
         .eq("id", user.id)
         .maybeSingle();
 
-      if (!profile || profile.role !== "admin") {
+      // Fall back to role-only check if Part 1 migration hasn't been applied yet.
+      let allowed = Boolean(
+        profile && profile.role === "admin" && !profile.is_blocked
+      );
+      if (profErr) {
+        const { data: fallback } = await supabase
+          .from("profiles")
+          .select("role")
+          .eq("id", user.id)
+          .maybeSingle();
+        allowed = Boolean(fallback && fallback.role === "admin");
+      }
+
+      if (!allowed) {
         const dashUrl = request.nextUrl.clone();
         dashUrl.pathname = "/dashboard";
         dashUrl.search = "?denied=admin";

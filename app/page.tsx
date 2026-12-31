@@ -90,8 +90,9 @@ export default async function HomePage() {
                 </ButtonLink>
               </div>
               <p className="text-xs leading-relaxed text-ink-muted">
-                This site is a preview. Accounts, tracking, and note submissions
-                are not live yet.
+                Accounts, subject selection, and the daily target dashboard are
+                live as published syllabi are added. Chapter tracking, quizzes,
+                and community notes are coming next.
               </p>
             </div>
 

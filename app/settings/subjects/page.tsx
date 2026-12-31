@@ -4,8 +4,10 @@ import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { Container, PageHeader } from "@/components/ui/Primitives";
 import { SubjectSelector } from "@/components/SubjectSelector";
+import { DeleteAccountSection } from "@/components/DeleteAccountSection";
 import { createClient } from "@/lib/supabase/server";
 import { getAuthContext } from "@/lib/supabase/queries";
+import { getTodayInIST } from "@/lib/date";
 import type { RemovalReason } from "@/lib/supabase/types";
 
 export const metadata: Metadata = {
@@ -20,10 +22,12 @@ export default async function SubjectSettingsPage() {
   }
 
   const supabase = await createClient();
+  const todayIST = getTodayInIST();
 
   const [
     { data: courses },
     { data: papers },
+    { data: chapters },
     { data: slots },
     { data: attempts },
     { data: myGroups },
@@ -41,6 +45,7 @@ export default async function SubjectSettingsPage() {
       .select("*")
       .eq("published", true)
       .order("sort_order", { ascending: true }),
+    supabase.from("chapters").select("paper_id").eq("published", true),
     supabase
       .from("elective_slots")
       .select("*")
@@ -50,6 +55,7 @@ export default async function SubjectSettingsPage() {
       .from("attempts")
       .select("*")
       .eq("published", true)
+      .gte("exam_start_date", todayIST)
       .order("exam_start_date", { ascending: true }),
     supabase
       .from("student_groups")
@@ -65,6 +71,20 @@ export default async function SubjectSettingsPage() {
       .eq("user_id", ctx.user.id),
     supabase.rpc("get_my_unpublished_elective_slots"),
   ]);
+
+  const paperList = papers ?? [];
+  const attemptList = attempts ?? [];
+  const papersWithChapters = new Set((chapters ?? []).map((ch) => ch.paper_id));
+
+  const readyCourseIds = (courses ?? [])
+    .filter((c) => {
+      const cPapers = paperList.filter((p) => p.course_id === c.id);
+      const hasPaper = cPapers.length > 0;
+      const hasChapter = cPapers.some((p) => papersWithChapters.has(p.id));
+      const hasFutureAttempt = attemptList.some((a) => a.course_id === c.id);
+      return hasPaper && hasChapter && hasFutureAttempt;
+    })
+    .map((c) => c.id);
 
   const initialCompulsoryRemovals: Record<string, RemovalReason> = {};
   for (const row of myPapers ?? []) {
@@ -89,10 +109,10 @@ export default async function SubjectSettingsPage() {
       <PageHeader
         eyebrow="Settings"
         title="Manage your subjects."
-        description="Add or remove groups, remove or restore papers, or switch electives—your previous progress is always kept."
+        description="Add or remove groups, remove or restore papers, switch electives, or delete your account."
       />
 
-      <Container className="py-10 md:py-14 space-y-6">
+      <Container className="py-10 md:py-14 space-y-8">
         <Link
           href="/dashboard"
           className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary-text hover:underline"
@@ -101,13 +121,14 @@ export default async function SubjectSettingsPage() {
           Back to dashboard
         </Link>
 
-        <div className="mx-auto max-w-3xl">
+        <div className="mx-auto max-w-3xl space-y-8">
           <SubjectSelector
             mode="settings"
             courses={courses ?? []}
-            papers={papers ?? []}
+            readyCourseIds={readyCourseIds}
+            papers={paperList}
             slots={slots ?? []}
-            attempts={attempts ?? []}
+            attempts={attemptList}
             initialFullName={ctx.profile.full_name}
             initialCourseId={ctx.profile.course_id}
             initialGroups={(myGroups ?? []).map((g) => g.group_number)}
@@ -119,6 +140,8 @@ export default async function SubjectSettingsPage() {
             initialElectiveChoices={initialElectiveChoices}
             unpublishedElectives={unpublishedElectives ?? []}
           />
+
+          <DeleteAccountSection isAdmin={ctx.profile.role === "admin"} />
         </div>
       </Container>
     </>

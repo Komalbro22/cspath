@@ -21,19 +21,12 @@ import {
   calculateDailyTarget,
   getDefaultRevisionDays,
 } from "@/lib/calculator";
+import { getDaysUntilIST } from "@/lib/date";
 
 export const metadata: Metadata = {
   title: "Dashboard",
   robots: { index: false, follow: false },
 };
-
-function getDaysUntil(dateString: string): number {
-  const now = new Date();
-  const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-  const [y, m, d] = dateString.split("-").map(Number);
-  const examUtc = Date.UTC(y, m - 1, d);
-  return Math.max(0, Math.round((examUtc - todayUtc) / (1000 * 60 * 60 * 24)));
-}
 
 export default async function DashboardPage({
   searchParams,
@@ -51,6 +44,12 @@ export default async function DashboardPage({
 
   const params = await searchParams;
   const supabase = await createClient();
+
+  // Best-effort throttled last-active ping (safe if migration isn't applied yet).
+  await supabase.rpc("touch_last_active").then(
+    () => undefined,
+    () => undefined
+  );
 
   const [courseRes, attemptRes, studentPapersRes, unpublishedElectivesRes] =
     await Promise.all([
@@ -84,6 +83,7 @@ export default async function DashboardPage({
 
   let activePapers: {
     id: string;
+    slug: string;
     code: string;
     title: string;
     group_number: number;
@@ -98,7 +98,7 @@ export default async function DashboardPage({
     const [{ data: paperRows }, { data: chapterRows }] = await Promise.all([
       supabase
         .from("papers")
-        .select("id, code, title, group_number, paper_type")
+        .select("id, slug, code, title, group_number, paper_type")
         .in("id", activePaperIds)
         .eq("published", true)
         .order("group_number", { ascending: true })
@@ -130,7 +130,7 @@ export default async function DashboardPage({
   }
 
   const attempt = attemptRes.data;
-  const daysLeft = attempt ? getDaysUntil(attempt.exam_start_date) : null;
+  const daysLeft = attempt ? getDaysUntilIST(attempt.exam_start_date) : null;
   const revisionDays = daysLeft !== null ? getDefaultRevisionDays(daysLeft) : 0;
   const target =
     daysLeft !== null
@@ -165,6 +165,27 @@ export default async function DashboardPage({
           </DraftBanner>
         )}
 
+        {ctx.profile.is_blocked && (
+          <div
+            role="alert"
+            className="flex items-start gap-3 rounded-2xl border border-border bg-danger-soft p-4 text-sm text-ink"
+          >
+            <AlertTriangle
+              className="mt-0.5 h-5 w-5 shrink-0 text-danger"
+              aria-hidden="true"
+            />
+            <div className="space-y-0.5">
+              <p className="font-semibold">Your account is currently suspended</p>
+              <p className="text-ink-muted">
+                You can view your saved subjects, but making changes is disabled.
+                {ctx.profile.blocked_reason
+                  ? ` Reason: ${ctx.profile.blocked_reason}`
+                  : ""}
+              </p>
+            </div>
+          </div>
+        )}
+
         {unpublishedElectives.length > 0 && (
           <div
             role="alert"
@@ -191,6 +212,12 @@ export default async function DashboardPage({
               </div>
             </div>
             <Link
+              href="/contribute"
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border-strong bg-surface px-4 text-sm font-semibold text-ink hover:bg-surface-muted"
+            >
+              Share notes
+            </Link>
+            <Link
               href="/settings/subjects"
               className="inline-flex h-9 shrink-0 items-center justify-center rounded-xl bg-primary px-4 text-xs font-semibold text-white hover:bg-primary-hover"
             >
@@ -202,7 +229,6 @@ export default async function DashboardPage({
         {/* Action bar */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge tone="neutral">Role: {ctx.profile.role}</Badge>
             {attempt && (
               <Badge tone="primary">
                 {attempt.label} · {attempt.exam_start_date}
@@ -224,6 +250,12 @@ export default async function DashboardPage({
                 Admin panel
               </Link>
             )}
+            <Link
+              href="/contribute"
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border-strong bg-surface px-4 text-sm font-semibold text-ink hover:bg-surface-muted"
+            >
+              Share notes
+            </Link>
             <Link
               href="/settings/subjects"
               className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border-strong bg-surface px-4 text-sm font-semibold text-ink hover:bg-surface-muted"
@@ -379,9 +411,18 @@ export default async function DashboardPage({
                       Group {paper.group_number} · Paper {paper.code}
                       {paper.paper_type === "elective" ? " · Elective" : ""}
                     </p>
-                    <p className="text-base font-semibold text-ink">
-                      {paper.title}
-                    </p>
+                    {courseRes.data ? (
+                      <Link
+                        href={`/courses/${courseRes.data.slug}/${paper.slug}`}
+                        className="text-base font-semibold text-ink hover:text-primary-text hover:underline"
+                      >
+                        {paper.title}
+                      </Link>
+                    ) : (
+                      <p className="text-base font-semibold text-ink">
+                        {paper.title}
+                      </p>
+                    )}
                   </div>
                   <p className="text-xs font-semibold text-ink-muted tabular-nums">
                     {paper.chapterCount} chapters · {paper.effortHours} hrs

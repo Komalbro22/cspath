@@ -103,8 +103,65 @@ export type ProfileRow = {
   attempt_id: string | null;
   daily_hours: number | null;
   onboarding_completed: boolean;
+  is_blocked?: boolean;
+  blocked_at?: string | null;
+  blocked_reason?: string | null;
+  last_active_at?: string | null;
   created_at: string;
   updated_at: string;
+};
+
+export type SubmissionKind = "pdf" | "link";
+export type SubmissionStatus = "pending" | "approved" | "rejected" | "hidden";
+export type ReportItemType = "note" | "lecture" | "submission";
+export type ReportKind = "copyright" | "error" | "spam" | "other";
+export type ReportStatus = "open" | "resolved_kept" | "resolved_removed";
+
+export type SubmissionRow = {
+  id: string;
+  user_id: string;
+  chapter_id: string;
+  kind: SubmissionKind;
+  title: string;
+  source_url: string | null;
+  file_path: string | null;
+  original_filename: string | null;
+  file_size_bytes: number | null;
+  ownership_confirmed: boolean;
+  source_attribution: string;
+  status: SubmissionStatus;
+  auto_hide_disabled: boolean;
+  rejection_reason: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ReportRow = {
+  id: string;
+  reporter_id: string | null;
+  item_type: ReportItemType;
+  item_id: string;
+  kind: ReportKind;
+  details: string;
+  status: ReportStatus;
+  resolution_note: string | null;
+  resolved_by: string | null;
+  resolved_at: string | null;
+  created_at: string;
+};
+
+export type AdminLogRow = {
+  id: string;
+  admin_id: string | null;
+  admin_label: string;
+  action: string;
+  target_type: string;
+  target_id: string | null;
+  summary: string;
+  metadata: Json;
+  created_at: string;
 };
 
 export type StudentGroupRow = {
@@ -384,6 +441,62 @@ export type Database = {
         };
         Relationships: [];
       };
+      admin_logs: {
+        Row: AdminLogRow;
+        Insert: {
+          id?: string;
+          admin_id?: string | null;
+          admin_label?: string;
+          action: string;
+          target_type: string;
+          target_id?: string | null;
+          summary: string;
+          metadata?: Json;
+          created_at?: string;
+        };
+        Update: {
+          summary?: string;
+        };
+        Relationships: [];
+      };
+      submissions: {
+        Row: SubmissionRow;
+        Insert: {
+          id?: string;
+          user_id: string;
+          chapter_id: string;
+          kind: SubmissionKind;
+          title: string;
+          source_url?: string | null;
+          file_path?: string | null;
+          original_filename?: string | null;
+          file_size_bytes?: number | null;
+          ownership_confirmed?: boolean;
+          source_attribution?: string;
+          status?: SubmissionStatus;
+        };
+        Update: {
+          status?: SubmissionStatus;
+          rejection_reason?: string | null;
+        };
+        Relationships: [];
+      };
+      reports: {
+        Row: ReportRow;
+        Insert: {
+          id?: string;
+          reporter_id?: string | null;
+          item_type: ReportItemType;
+          item_id: string;
+          kind: ReportKind;
+          details?: string;
+        };
+        Update: {
+          status?: ReportStatus;
+          resolution_note?: string | null;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -414,6 +527,140 @@ export type Database = {
           p_table: string;
           p_id_a: string;
           p_id_b: string;
+        };
+        Returns: undefined;
+      };
+      touch_last_active: {
+        Args: Record<string, never>;
+        Returns: undefined;
+      };
+      admin_dashboard_counts: {
+        Args: Record<string, never>;
+        Returns: Json;
+      };
+      admin_list_users: {
+        Args: {
+          p_search?: string;
+          p_filter?: string;
+          p_page?: number;
+          p_page_size?: number;
+        };
+        Returns: Json;
+      };
+      admin_get_user_detail: {
+        Args: {
+          p_user_id: string;
+        };
+        Returns: Json;
+      };
+      admin_set_user_blocked: {
+        Args: {
+          p_user_id: string;
+          p_blocked: boolean;
+          p_reason?: string;
+        };
+        Returns: undefined;
+      };
+      admin_get_analytics: {
+        Args: {
+          p_from?: string | null;
+          p_to?: string | null;
+        };
+        Returns: Json;
+      };
+      admin_list_logs: {
+        Args: {
+          p_action?: string;
+          p_page?: number;
+          p_page_size?: number;
+        };
+        Returns: Json;
+      };
+      create_submission: {
+        Args: {
+          p_chapter_id: string;
+          p_kind: string;
+          p_title: string;
+          p_source_url?: string | null;
+          p_file_path?: string | null;
+          p_original_filename?: string | null;
+          p_ownership_confirmed?: boolean;
+          p_source_attribution?: string;
+        };
+        Returns: string;
+      };
+      create_report: {
+        Args: {
+          p_item_type: string;
+          p_item_id: string;
+          p_kind: string;
+          p_details?: string;
+        };
+        Returns: string;
+      };
+      get_approved_chapter_submissions: {
+        Args: {
+          p_chapter_id: string;
+        };
+        Returns: {
+          id: string;
+          kind: string;
+          title: string;
+          source_url: string | null;
+          original_filename: string | null;
+          file_size_bytes: number | null;
+          contributor_name: string;
+          source_attribution: string;
+          created_at: string;
+        }[];
+      };
+      admin_list_submissions: {
+        Args: {
+          p_status?: string;
+          p_page?: number;
+          p_page_size?: number;
+        };
+        Returns: Json;
+      };
+      admin_review_submission: {
+        Args: {
+          p_submission_id: string;
+          p_decision: string;
+          p_reason?: string;
+        };
+        Returns: undefined;
+      };
+      admin_list_reports: {
+        Args: {
+          p_status?: string;
+          p_kind?: string;
+          p_page?: number;
+          p_page_size?: number;
+        };
+        Returns: Json;
+      };
+      admin_resolve_report: {
+        Args: {
+          p_report_id: string;
+          p_resolution: string;
+          p_note?: string;
+        };
+        Returns: undefined;
+      };
+      admin_list_orphan_submission_files: {
+        Args: {
+          p_older_than_hours?: number;
+        };
+        Returns: {
+          name: string;
+          size_bytes: number | null;
+          created_at: string;
+        }[];
+      };
+      admin_log_cleanup: {
+        Args: {
+          p_deleted_count: number;
+          p_note?: string;
         };
         Returns: undefined;
       };

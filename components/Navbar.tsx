@@ -9,18 +9,10 @@ import { ThemeToggle } from "./ThemeToggle";
 import { createClient } from "@/lib/supabase/client";
 import { hasSupabaseEnv } from "@/lib/supabase/config";
 
-interface NavAuthState {
-  signedIn: boolean;
-  isAdmin: boolean;
-}
-
 export function Navbar() {
   const pathname = usePathname();
   const [openPath, setOpenPath] = useState<string | null>(null);
-  const [auth, setAuth] = useState<NavAuthState>({
-    signedIn: false,
-    isAdmin: false,
-  });
+  const [signedIn, setSignedIn] = useState(false);
 
   const open = openPath === pathname;
 
@@ -35,27 +27,15 @@ export function Navbar() {
       } = await supabase.auth.getUser();
 
       if (!active) return;
-      if (!user) {
-        setAuth({ signedIn: false, isAdmin: false });
-        return;
-      }
-
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("role")
-        .eq("id", user.id)
-        .maybeSingle();
-
-      if (!active) return;
-      setAuth({ signedIn: true, isAdmin: profile?.role === "admin" });
+      setSignedIn(Boolean(user));
     };
 
     syncAuth();
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(() => {
-      syncAuth();
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (active) setSignedIn(Boolean(session?.user));
     });
 
     return () => {
@@ -81,11 +61,8 @@ export function Navbar() {
   const navLinks = [
     { href: "/courses", label: "Courses" },
     { href: "/about", label: "About" },
-    ...(auth.signedIn
-      ? [
-          ...(auth.isAdmin ? [{ href: "/admin", label: "Admin" }] : []),
-          { href: "/dashboard", label: "Dashboard" },
-        ]
+    ...(signedIn
+      ? [{ href: "/dashboard", label: "Dashboard" }]
       : [{ href: "/login", label: "Sign in" }]),
   ];
 
@@ -125,10 +102,10 @@ export function Navbar() {
           <div className="mx-1.5 h-5 w-px bg-border" aria-hidden="true" />
           <ThemeToggle />
           <Link
-            href={auth.signedIn ? "/dashboard" : "/#calculator"}
+            href={signedIn ? "/dashboard" : "/#calculator"}
             className="ml-1 inline-flex h-10 items-center justify-center rounded-xl bg-primary px-4 text-sm font-semibold text-white transition-colors hover:bg-primary-hover"
           >
-            {auth.signedIn ? "Open dashboard" : "Try the calculator"}
+            {signedIn ? "Open dashboard" : "Try the calculator"}
           </Link>
         </nav>
 
@@ -177,10 +154,10 @@ export function Navbar() {
               </Link>
             ))}
             <Link
-              href={auth.signedIn ? "/dashboard" : "/#calculator"}
+              href={signedIn ? "/dashboard" : "/#calculator"}
               className="mt-2 inline-flex h-11 items-center justify-center rounded-xl bg-primary px-4 text-base font-semibold text-white transition-colors hover:bg-primary-hover"
             >
-              {auth.signedIn ? "Open dashboard" : "Try the calculator"}
+              {signedIn ? "Open dashboard" : "Try the calculator"}
             </Link>
           </div>
         </nav>

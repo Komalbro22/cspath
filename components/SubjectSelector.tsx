@@ -48,6 +48,7 @@ export interface UnpublishedSlotNotice {
 export function SubjectSelector({
   mode,
   courses,
+  readyCourseIds,
   papers,
   slots,
   attempts,
@@ -62,6 +63,7 @@ export function SubjectSelector({
 }: {
   mode: "onboarding" | "settings";
   courses: CourseRow[];
+  readyCourseIds: string[];
   papers: PaperRow[];
   slots: ElectiveSlotRow[];
   attempts: AttemptRow[];
@@ -78,10 +80,13 @@ export function SubjectSelector({
   unpublishedElectives?: UnpublishedSlotNotice[];
 }) {
   const router = useRouter();
+  const readySet = new Set(readyCourseIds);
   const [step, setStep] = useState(1);
   const [fullName, setFullName] = useState(initialFullName);
   const [courseId, setCourseId] = useState(
-    initialCourseId ?? courses[0]?.id ?? ""
+    initialCourseId && readySet.has(initialCourseId)
+      ? initialCourseId
+      : readyCourseIds[0] ?? courses[0]?.id ?? ""
   );
   const [groups, setGroups] = useState<(1 | 2)[]>(
     initialGroups.length > 0 ? initialGroups : [1]
@@ -107,6 +112,7 @@ export function SubjectSelector({
   const [isPending, startTransition] = useTransition();
 
   const selectedCourse = courses.find((c) => c.id === courseId);
+  const isSelectedCourseReady = courseId ? readySet.has(courseId) : false;
   const compulsoryPapers = papers
     .filter(
       (p) =>
@@ -167,6 +173,9 @@ export function SubjectSelector({
 
   const validateStep = (targetStep: number): string | null => {
     if (targetStep >= 2 && !courseId) return "Choose a course first.";
+    if (targetStep >= 2 && !isSelectedCourseReady) {
+      return "This course is coming soon (needs published papers, chapters, and an upcoming exam attempt).";
+    }
     if (targetStep >= 3 && groups.length === 0) {
       return "Choose Group 1, Group 2, or both.";
     }
@@ -385,36 +394,56 @@ export function SubjectSelector({
                 No published courses available yet.
               </p>
             ) : (
-              <div className="grid gap-3 sm:grid-cols-3">
-                {courses.map((course) => {
-                  const active = course.id === courseId;
-                  return (
-                    <label
-                      key={course.id}
-                      className={`flex cursor-pointer flex-col gap-1 rounded-2xl border p-4 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary-text ${
-                        active
-                          ? "border-primary bg-primary-soft/60"
-                          : "border-border bg-bg hover:border-border-strong"
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="course_id"
-                        value={course.id}
-                        checked={active}
-                        onChange={() => handleCourseChange(course.id)}
-                        className="sr-only"
-                      />
-                      <span className="text-xs font-semibold text-ink-muted">
-                        {course.stage_label}
-                      </span>
-                      <span className="font-display text-lg font-bold text-ink">
-                        {course.short_name}
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
+              <>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {courses.map((course) => {
+                    const active = course.id === courseId;
+                    const ready = readySet.has(course.id);
+                    return (
+                      <label
+                        key={course.id}
+                        className={`flex flex-col gap-1.5 rounded-2xl border p-4 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary-text ${
+                          ready ? "cursor-pointer" : "cursor-not-allowed opacity-70"
+                        } ${
+                          active && ready
+                            ? "border-primary bg-primary-soft/60"
+                            : "border-border bg-bg hover:border-border-strong"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="course_id"
+                          value={course.id}
+                          disabled={!ready}
+                          checked={active && ready}
+                          onChange={() => handleCourseChange(course.id)}
+                          className="sr-only"
+                        />
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-ink-muted">
+                            {course.stage_label}
+                          </span>
+                          {!ready && (
+                            <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-accent-text">
+                              Coming soon
+                            </span>
+                          )}
+                        </div>
+                        <span className="font-display text-lg font-bold text-ink">
+                          {course.short_name}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+                {readyCourseIds.length === 0 && (
+                  <p className="rounded-xl border border-border bg-accent-soft px-4 py-3 text-xs font-medium text-ink">
+                    All courses are currently coming soon. Onboarding unlocks as
+                    soon as a course has published papers, chapters, and an
+                    upcoming exam attempt.
+                  </p>
+                )}
+              </>
             )}
           </div>
         )}
@@ -840,8 +869,9 @@ export function SubjectSelector({
           {step < 5 ? (
             <button
               type="button"
+              disabled={step === 1 && !isSelectedCourseReady}
               onClick={() => goToStep(step + 1)}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-primary px-5 text-sm font-semibold text-white hover:bg-primary-hover cursor-pointer"
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-primary px-5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               Next
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -849,7 +879,7 @@ export function SubjectSelector({
           ) : (
             <button
               type="button"
-              disabled={isPending || courses.length === 0}
+              disabled={isPending || courses.length === 0 || !isSelectedCourseReady}
               onClick={handleSave}
               className="inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-6 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-60 cursor-pointer"
             >

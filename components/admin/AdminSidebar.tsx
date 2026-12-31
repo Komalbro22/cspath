@@ -2,12 +2,27 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, CalendarDays, LayoutDashboard, LogOut } from "lucide-react";
+import {
+  BarChart3,
+  BookOpen,
+  CalendarDays,
+  FileClock,
+  Flag,
+  History,
+  LayoutDashboard,
+  LogOut,
+  Users,
+} from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
 const LINKS = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard, exact: true },
+  { href: "/admin/submissions", label: "Submissions", icon: FileClock, exact: false },
+  { href: "/admin/reports", label: "Reports", icon: Flag, exact: false },
+  { href: "/admin/users", label: "Users", icon: Users, exact: false },
+  { href: "/admin/analytics", label: "Analytics", icon: BarChart3, exact: false },
+  { href: "/admin/logs", label: "Audit Log", icon: History, exact: false },
   { href: "/admin/courses", label: "Courses", icon: BookOpen, exact: false },
   { href: "/admin/attempts", label: "Attempts", icon: CalendarDays, exact: false },
 ];
@@ -19,7 +34,7 @@ export function AdminSidebar() {
     exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
 
   return (
-    <aside className="w-full shrink-0 border-b border-border bg-surface lg:w-60 lg:border-b-0 lg:border-r">
+    <aside className="w-full shrink-0 border-b border-border bg-surface lg:sticky lg:top-0 lg:h-screen lg:w-60 lg:border-b-0 lg:border-r">
       <div className="flex flex-col gap-3 px-4 py-3 lg:h-full lg:gap-6 lg:p-5">
         {/* Brand row + theme toggle */}
         <div className="flex items-center justify-between gap-2">
@@ -49,7 +64,7 @@ export function AdminSidebar() {
                 key={item.href}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={`inline-flex shrink-0 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold transition-colors ${
+                className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors sm:px-3 sm:py-2 sm:text-sm ${
                   active
                     ? "bg-primary-soft text-primary-text"
                     : "text-ink-muted hover:bg-surface-muted hover:text-ink"

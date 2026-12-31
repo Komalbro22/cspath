@@ -6,7 +6,7 @@ import { siteConfig } from "@/lib/siteConfig";
 export const metadata: Metadata = {
   title: "Terms of Use (Draft)",
   description:
-    "Draft terms of use for CS Path, marked for legal review before launch.",
+    "Draft terms of use for CS Path, marked for legal review.",
   alternates: { canonical: "/terms" },
 };
 
@@ -14,17 +14,17 @@ export default function TermsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Draft · Pending legal review"
+        eyebrow="Draft · Pending review"
         title="Terms of Use"
-        description={`Last updated: ${siteConfig.lastPolicyUpdate}. This draft must be reviewed before public launch.`}
+        description={`Last updated: ${siteConfig.lastPolicyUpdate}. Draft terms — pending legal review.`}
       />
 
       <Container className="py-12 md:py-16">
         <div className="max-w-3xl space-y-8">
-          <DraftBanner title="Draft — pending legal review">
-            These terms are an early draft covering the planned operation of CS
-            Path and will be reviewed before launching student accounts or
-            community submissions.
+          <DraftBanner title="Draft, pending review">
+            These terms cover the current version of CS Path (accounts, subject
+            selection, exam countdown, and admin-managed syllabus) and will be
+            reviewed before launching community submissions or paid features.
           </DraftBanner>
 
           <article className="space-y-8 text-ink-muted leading-relaxed">
@@ -41,25 +41,30 @@ export default function TermsPage() {
 
             <section className="space-y-2.5">
               <h2 className="text-xl font-bold text-ink">
-                2. Syllabus accuracy
+                2. Accounts &amp; subject selection
               </h2>
               <p>
-                Syllabus details across CS levels are currently being added and
-                verified. Always cross-check against official ICSI notifications
-                for final exam guidance.
+                You can sign in with Google, email and password, or an email
+                magic link. Student accounts may delete their account and saved
+                subject selections anytime from{" "}
+                <Link href="/settings/subjects" className="text-primary-text underline">
+                  Manage subjects
+                </Link>
+                . Days left and daily targets use India Standard Time
+                (Asia/Kolkata) and active published papers only.
               </p>
             </section>
 
             <section className="space-y-2.5">
               <h2 className="text-xl font-bold text-ink">
-                3. Community submissions (planned)
+                3. Syllabus accuracy &amp; future submissions
               </h2>
               <p>
-                When note submissions open, contributors must confirm that
-                uploaded notes are their own original work or properly permitted
-                sources. Re-uploading paid classes, leaked files, or uncredited
-                copyrighted material is prohibited. Reported items are hidden
-                while we review them.
+                Syllabus details are added and verified progressively. When
+                community note submissions open in a later phase, contributors
+                will confirm ownership or permission; re-uploading paid classes,
+                leaked files, or uncredited copyrighted material will be
+                prohibited, and reported items are hidden while we review them.
               </p>
             </section>
 
@@ -69,7 +74,7 @@ export default function TermsPage() {
               </h2>
               <p>
                 {/* TODO: Specify jurisdiction, operator details, liability, and grievance officer. */}
-                Jurisdiction, operator details, and grievance contact details
+                Jurisdiction, operator details, and grievance officer details
                 are pending legal review. Contact:{" "}
                 <a
                   href={`mailto:${siteConfig.contactEmail}`}

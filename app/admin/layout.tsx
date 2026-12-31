@@ -20,7 +20,7 @@ export default async function AdminLayout({
   if (!ctx) {
     redirect("/login?next=/admin");
   }
-  if (ctx.profile.role !== "admin") {
+  if (ctx.profile.role !== "admin" || ctx.profile.is_blocked) {
     redirect("/dashboard?denied=admin");
   }
 

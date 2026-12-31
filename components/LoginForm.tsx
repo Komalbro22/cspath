@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Eye, EyeOff, Loader2, LogIn, Mail } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -315,12 +316,22 @@ export function LoginForm({
           </div>
 
           <div className="space-y-1.5">
-            <label
-              htmlFor="login-password"
-              className="block text-sm font-semibold text-ink"
-            >
-              Password
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="login-password"
+                className="block text-sm font-semibold text-ink"
+              >
+                Password
+              </label>
+              {!isSignUp && (
+                <Link
+                  href="/forgot-password"
+                  className="text-xs font-semibold text-primary-text hover:underline"
+                >
+                  Forgot password?
+                </Link>
+              )}
+            </div>
             <div className="relative">
               <input
                 id="login-password"

@@ -117,9 +117,12 @@ export default async function CourseDetailPage({ params }: PageProps) {
                                 <Badge tone="primary">Elective</Badge>
                               )}
                             </div>
-                            <p className="text-base font-semibold text-ink">
+                            <Link
+                              href={`/courses/${course?.slug ?? slug}/${paper.slug}`}
+                              className="text-base font-semibold text-ink hover:text-primary-text hover:underline"
+                            >
                               {paper.title}
-                            </p>
+                            </Link>
                           </div>
                         </div>
                         <span className="shrink-0 pl-12 text-xs font-medium text-ink-muted sm:pl-0 sm:pt-1 tabular-nums">

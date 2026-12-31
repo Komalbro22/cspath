@@ -53,6 +53,7 @@ function assert(name, pass, detail = "") {
 
 let userA = null;
 let userB = null;
+let userC = null;
 let tempCourseId = null;
 let otherCourseId = null;
 
@@ -292,13 +293,23 @@ try {
     `group=${opt1.group_number}, paper=${opt1.paper_number}, code=${opt1.code}`
   );
 
-  // Attempts (1 valid published, 1 unpublished, 1 wrong course)
+  // Attempts (1 valid published future, 1 past published, 1 unpublished, 1 wrong course)
   const { data: validAttempt } = await admin
     .from("attempts")
     .insert({
       course_id: tempCourseId,
       label: `Valid ${stamp}`,
       exam_start_date: "2027-06-01",
+      published: true,
+    })
+    .select()
+    .single();
+  const { data: pastAttempt } = await admin
+    .from("attempts")
+    .insert({
+      course_id: tempCourseId,
+      label: `Past ${stamp}`,
+      exam_start_date: "2020-01-01",
       published: true,
     })
     .select()
@@ -324,7 +335,50 @@ try {
     .select()
     .single();
 
-  // 7. Direct writes to student_papers, student_groups, student_elective_slots MUST be blocked
+  // 7. Course readiness check: BEFORE any published chapter exists, RPC MUST reject
+  const { error: rpcNoChaptersErr } = await clientA.rpc("save_student_subjects", {
+    p_full_name: "Test A",
+    p_course_id: tempCourseId,
+    p_groups: [1],
+    p_attempt_id: validAttempt.id,
+    p_daily_hours: 3,
+    p_compulsory_removals: [],
+    p_elective_choices: [{ slot_id: slot1.id, paper_id: opt1.id, reason: null }],
+  });
+  assert(
+    "RPC rejects course with no published chapters (Coming soon)",
+    Boolean(rpcNoChaptersErr),
+    rpcNoChaptersErr ? `blocked: ${rpcNoChaptersErr.message}` : "ALLOWED!"
+  );
+
+  // Add a published chapter so tempCourse meets readiness requirements
+  await admin.from("chapters").insert({
+    paper_id: compPaper.id,
+    slug: `rls-ch-1-${stamp}`,
+    title: "RLS Test Chapter 1",
+    effort_hours: 4,
+    weightage: 10,
+    sort_order: 1,
+    published: true,
+  });
+
+  // 7b. Past exam attempt MUST be rejected
+  const { error: rpcPastAttemptErr } = await clientA.rpc("save_student_subjects", {
+    p_full_name: "Test A",
+    p_course_id: tempCourseId,
+    p_groups: [1],
+    p_attempt_id: pastAttempt.id,
+    p_daily_hours: 3,
+    p_compulsory_removals: [],
+    p_elective_choices: [{ slot_id: slot1.id, paper_id: opt1.id, reason: null }],
+  });
+  assert(
+    "RPC blocks past exam attempt",
+    Boolean(rpcPastAttemptErr),
+    rpcPastAttemptErr ? `blocked: ${rpcPastAttemptErr.message}` : "ALLOWED!"
+  );
+
+  // 8. Direct writes to student_papers, student_groups, student_elective_slots MUST be blocked
   const { error: directSpErr } = await clientA
     .from("student_papers")
     .insert({ user_id: userA.id, paper_id: compPaper.id });
@@ -514,13 +568,461 @@ try {
     `groups=${otherGroups?.length}, slots=${otherSlots?.length}`
   );
 
+  // ============================================================
+  // PART 1 ADMIN, USERS, ANALYTICS, BLOCKING & AUDIT LOG TESTS
+  // ============================================================
+  const { error: directBlockErr } = await clientA
+    .from("profiles")
+    .update({ is_blocked: false })
+    .eq("id", userA.id);
+  assert(
+    "Student cannot directly update profiles.is_blocked",
+    Boolean(directBlockErr),
+    directBlockErr ? `blocked: ${directBlockErr.code}` : "ALLOWED!"
+  );
+
+  const { error: directLastActiveErr } = await clientA
+    .from("profiles")
+    .update({ last_active_at: new Date().toISOString() })
+    .eq("id", userA.id);
+  assert(
+    "Student cannot directly update profiles.last_active_at",
+    Boolean(directLastActiveErr),
+    directLastActiveErr ? `blocked: ${directLastActiveErr.code}` : "ALLOWED!"
+  );
+
+  const adminRpcChecks = [
+    ["admin_dashboard_counts", () => clientA.rpc("admin_dashboard_counts")],
+    ["admin_list_users", () => clientA.rpc("admin_list_users")],
+    ["admin_get_user_detail", () => clientA.rpc("admin_get_user_detail", { p_user_id: userB.id })],
+    ["admin_set_user_blocked", () => clientA.rpc("admin_set_user_blocked", { p_user_id: userB.id, p_blocked: true, p_reason: "hack" })],
+    ["admin_get_analytics", () => clientA.rpc("admin_get_analytics")],
+    ["admin_list_logs", () => clientA.rpc("admin_list_logs")],
+  ];
+  for (const [rpcName, call] of adminRpcChecks) {
+    const { error: rpcErr } = await call();
+    assert(
+      `Student cannot call ${rpcName}`,
+      Boolean(rpcErr),
+      rpcErr ? `blocked: ${rpcErr.code ?? rpcErr.message}` : "ALLOWED!"
+    );
+  }
+
+  const { data: studentLogs, error: readLogsErr } = await clientA
+    .from("admin_logs")
+    .select("*");
+  assert(
+    "Student cannot read admin_logs",
+    Boolean(readLogsErr) || (Array.isArray(studentLogs) && studentLogs.length === 0),
+    readLogsErr ? `blocked: ${readLogsErr.code}` : `rows=${studentLogs?.length}`
+  );
+
+  const { error: insertLogErr } = await clientA
+    .from("admin_logs")
+    .insert({ action: "fake", target_type: "test", summary: "spoof" });
+  assert(
+    "Student cannot insert into admin_logs",
+    Boolean(insertLogErr),
+    insertLogErr ? `blocked: ${insertLogErr.code}` : "ALLOWED!"
+  );
+
+  // Promote Student B temporarily to admin to test admin RPCs, blocking & log survival on user deletion
+  await admin.from("profiles").update({ role: "admin" }).eq("id", userB.id);
+
+  const { error: blockErr } = await clientB.rpc("admin_set_user_blocked", {
+    p_user_id: userA.id,
+    p_blocked: true,
+    p_reason: "RLS test block",
+  });
+  assert(
+    "Admin can block a student via admin_set_user_blocked",
+    !blockErr,
+    blockErr ? blockErr.message : "blocked"
+  );
+
+  const { error: blockedSaveErr } = await clientA.rpc("save_student_subjects", {
+    p_full_name: "Test A",
+    p_course_id: tempCourseId,
+    p_groups: [1],
+    p_attempt_id: validAttempt.id,
+    p_daily_hours: 4,
+    p_compulsory_removals: [],
+    p_elective_choices: [{ slot_id: slot1.id, paper_id: opt2.id, reason: null }],
+  });
+  assert(
+    "Blocked student cannot call save_student_subjects",
+    Boolean(blockedSaveErr),
+    blockedSaveErr ? `blocked: ${blockedSaveErr.message}` : "ALLOWED!"
+  );
+
+  const { error: blockAdminErr } = await clientB.rpc("admin_set_user_blocked", {
+    p_user_id: userB.id,
+    p_blocked: true,
+    p_reason: "self",
+  });
+  assert(
+    "Admin cannot block an admin account",
+    Boolean(blockAdminErr),
+    blockAdminErr ? `blocked: ${blockAdminErr.message}` : "ALLOWED!"
+  );
+
+  const { error: unblockErr } = await clientB.rpc("admin_set_user_blocked", {
+    p_user_id: userA.id,
+    p_blocked: false,
+    p_reason: "",
+  });
+  assert(
+    "Admin can unblock a student",
+    !unblockErr,
+    unblockErr ? unblockErr.message : "unblocked"
+  );
+
+  const { data: analyticsData } = await clientB.rpc("admin_get_analytics");
+  const analyticsJson = JSON.stringify(analyticsData ?? {});
+  assert(
+    "Analytics RPC returns aggregate data without student emails",
+    Boolean(analyticsData) && !analyticsJson.includes(studentAEmail) && !analyticsJson.includes(studentBEmail),
+    analyticsData ? "no emails present" : "missing data"
+  );
+
+  const { data: preDeleteLogs } = await admin
+    .from("admin_logs")
+    .select("id, admin_id, admin_label, action")
+    .eq("admin_id", userB.id);
+  const logIdsToClean = (preDeleteLogs ?? []).map((l) => l.id);
+  assert(
+    "Admin block & unblock actions recorded in admin_logs",
+    logIdsToClean.length >= 2,
+    `entries=${logIdsToClean.length}`
+  );
+
+  // Deleting the admin user MUST preserve their admin_logs entries (admin_id -> NULL, label kept!)
+  await admin.auth.admin.deleteUser(userB.id);
+  const deletedAdminId = userB.id;
+  userB = null; // already deleted
+
+  const { data: survivingLogs } = await admin
+    .from("admin_logs")
+    .select("id, admin_id, admin_label")
+    .in("id", logIdsToClean.length > 0 ? logIdsToClean : ["00000000-0000-0000-0000-000000000000"]);
+  assert(
+    "Deleting an admin user does NOT erase admin_logs",
+    Array.isArray(survivingLogs) &&
+      survivingLogs.length === logIdsToClean.length &&
+      survivingLogs.every((l) => l.admin_id === null && Boolean(l.admin_label)),
+    `survived=${survivingLogs?.length ?? 0}/${logIdsToClean.length} (former=${deletedAdminId.slice(0, 6)})`
+  );
+
+  // Clean up test log entries created during this script
+  if (logIdsToClean.length > 0) {
+    await admin.from("admin_logs").delete().in("id", logIdsToClean);
+  }
+
+  // ============================================================
+  // PART 2: SUBMISSIONS, PRIVATE STORAGE (RULES 1-3, 5) & REPORTS (RULE 4)
+  // ============================================================
+  // Re-create temp admin (Student C) to verify Part 2 admin RPCs & restore lock
+  const studentCEmail = `rls-test-c-${stamp}@example.com`;
+  const { data: createdC, error: errC } = await admin.auth.admin.createUser({
+    email: studentCEmail,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name: "RLS Test C" },
+  });
+  if (errC) throw errC;
+  userC = createdC.user;
+  const clientC = createClient(URL, PUB_KEY, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  await clientC.auth.signInWithPassword({ email: studentCEmail, password });
+
+  // Student cannot call any Part 2 admin RPCs
+  const part2AdminRpcs = [
+    ["admin_list_submissions", () => clientA.rpc("admin_list_submissions")],
+    ["admin_review_submission", () => clientA.rpc("admin_review_submission", { p_submission_id: "00000000-0000-0000-0000-000000000000", p_decision: "approve" })],
+    ["admin_list_reports", () => clientA.rpc("admin_list_reports")],
+    ["admin_resolve_report", () => clientA.rpc("admin_resolve_report", { p_report_id: "00000000-0000-0000-0000-000000000000", p_resolution: "keep" })],
+    ["admin_list_orphan_submission_files", () => clientA.rpc("admin_list_orphan_submission_files")],
+    ["admin_log_cleanup", () => clientA.rpc("admin_log_cleanup", { p_deleted_count: 1 })],
+  ];
+  for (const [rpcName, call] of part2AdminRpcs) {
+    const { error: rpcErr } = await call();
+    assert(
+      `Student cannot call ${rpcName}`,
+      Boolean(rpcErr),
+      rpcErr ? `blocked: ${rpcErr.code ?? rpcErr.message}` : "ALLOWED!"
+    );
+  }
+
+  // Get published chapter & add a published note + lecture for report tests
+  const { data: pubChapter } = await admin
+    .from("chapters")
+    .select("id")
+    .eq("paper_id", compPaper.id)
+    .single();
+
+  const { data: testNote } = await admin
+    .from("notes")
+    .insert({
+      chapter_id: pubChapter.id,
+      title: `RLS Note ${stamp}`,
+      source_url: "https://example.com/note.pdf",
+      author: "Tester",
+      published: true,
+    })
+    .select()
+    .single();
+
+  // Rule 2: create_submission rejects nonexistent PDF path
+  const fakeUuid = crypto.randomUUID();
+  const { error: missingFileErr } = await clientA.rpc("create_submission", {
+    p_chapter_id: pubChapter.id,
+    p_kind: "pdf",
+    p_title: "Missing File Test",
+    p_file_path: `${userA.id}/${fakeUuid}.pdf`,
+    p_ownership_confirmed: true,
+  });
+  assert(
+    "Rule 2: create_submission rejects nonexistent Storage file",
+    Boolean(missingFileErr),
+    missingFileErr ? `blocked: ${missingFileErr.message}` : "ALLOWED!"
+  );
+
+  // Upload a real tiny PDF into Student A's folder
+  const minimalPdf = new Blob(["%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"], {
+    type: "application/pdf",
+  });
+  const linkedPdfPath = `${userA.id}/${crypto.randomUUID()}.pdf`;
+  const { error: upErr } = await clientA.storage
+    .from("submission-files")
+    .upload(linkedPdfPath, minimalPdf, { contentType: "application/pdf", upsert: false });
+  assert("Student A can upload valid PDF to own folder", !upErr, upErr ? upErr.message : linkedPdfPath);
+
+  // Student C cannot read Student A's pending PDF
+  const { data: stolenDownload, error: stealErr } = await clientC.storage
+    .from("submission-files")
+    .download(linkedPdfPath);
+  assert(
+    "Student cannot download another student's pending PDF",
+    Boolean(stealErr) || !stolenDownload,
+    stealErr ? `blocked: ${stealErr.message}` : "DOWNLOADED!"
+  );
+
+  // Rule 2: Student C cannot link Student A's file path to a submission
+  const { error: hijackErr } = await clientC.rpc("create_submission", {
+    p_chapter_id: pubChapter.id,
+    p_kind: "pdf",
+    p_title: "Hijack File Test",
+    p_file_path: linkedPdfPath,
+    p_ownership_confirmed: true,
+  });
+  assert(
+    "Rule 2: create_submission rejects another user's Storage file",
+    Boolean(hijackErr),
+    hijackErr ? `blocked: ${hijackErr.message}` : "ALLOWED!"
+  );
+
+  // Student A creates valid PDF submission (server reads size & MIME from storage.objects!)
+  const { data: subId, error: subErr } = await clientA.rpc("create_submission", {
+    p_chapter_id: pubChapter.id,
+    p_kind: "pdf",
+    p_title: `My Test PDF ${stamp}`,
+    p_file_path: linkedPdfPath,
+    p_original_filename: "test.pdf",
+    p_ownership_confirmed: true,
+  });
+  assert("Valid PDF submission succeeds using server-read size/type", !subErr && Boolean(subId), subErr ? subErr.message : subId);
+
+  const { data: storedSub } = await admin
+    .from("submissions")
+    .select("file_size_bytes")
+    .eq("id", subId)
+    .single();
+  assert(
+    "Rule 2: stored file_size_bytes matches real uploaded PDF size",
+    storedSub?.file_size_bytes === minimalPdf.size,
+    `stored=${storedSub?.file_size_bytes}, actual=${minimalPdf.size}`
+  );
+
+  // Rule 1: Student A cannot overwrite, reuse path, or delete a file linked to a submission
+  const { error: overwriteErr } = await clientA.storage
+    .from("submission-files")
+    .upload(linkedPdfPath, minimalPdf, { contentType: "application/pdf", upsert: true });
+  assert(
+    "Rule 1: Student cannot overwrite a submitted PDF (upsert blocked)",
+    Boolean(overwriteErr),
+    overwriteErr ? `blocked: ${overwriteErr.message}` : "OVERWRITTEN!"
+  );
+
+  const { error: reuseErr } = await clientA.rpc("create_submission", {
+    p_chapter_id: pubChapter.id,
+    p_kind: "pdf",
+    p_title: "Reuse Path Test",
+    p_file_path: linkedPdfPath,
+    p_ownership_confirmed: true,
+  });
+  assert(
+    "Rule 1: Never reuse a linked file path",
+    Boolean(reuseErr),
+    reuseErr ? `blocked: ${reuseErr.message}` : "REUSED!"
+  );
+
+  await clientA.storage.from("submission-files").remove([linkedPdfPath]);
+  const { data: stillExists } = await admin.storage
+    .from("submission-files")
+    .list(userA.id);
+  const linkedFileName = linkedPdfPath.split("/")[1];
+  assert(
+    "Rule 1: Student cannot delete a file linked to a submission",
+    Boolean(stillExists?.some((f) => f.name === linkedFileName)),
+    `present=${Boolean(stillExists?.some((f) => f.name === linkedFileName))}`
+  );
+
+  // Rule 3: Upload limit — Student C cannot upload more than 5 unlinked orphan PDFs
+  const orphanPaths = [];
+  let sixthUploadBlocked = false;
+  for (let i = 0; i < 6; i++) {
+    const p = `${userC.id}/${crypto.randomUUID()}.pdf`;
+    const { error: oErr } = await clientC.storage
+      .from("submission-files")
+      .upload(p, minimalPdf, { contentType: "application/pdf", upsert: false });
+    if (i < 5 && !oErr) orphanPaths.push(p);
+    if (i === 5 && oErr) sixthUploadBlocked = true;
+  }
+  assert(
+    "Rule 3: Storage INSERT blocks 6th unlinked orphan upload",
+    orphanPaths.length === 5 && sixthUploadBlocked,
+    `uploaded=${orphanPaths.length}, 6thBlocked=${sixthUploadBlocked}`
+  );
+  if (orphanPaths.length > 0) {
+    await admin.storage.from("submission-files").remove(orphanPaths);
+  }
+
+  // Rule 4: Copyright reports — require details, auto-hide, restore locks auto-hide, max 3/day
+  const { error: shortRepErr } = await clientA.rpc("create_report", {
+    p_item_type: "note",
+    p_item_id: testNote.id,
+    p_kind: "copyright",
+    p_details: "short",
+  });
+  assert(
+    "Rule 4: Copyright report rejects details under 10 chars",
+    Boolean(shortRepErr),
+    shortRepErr ? `blocked: ${shortRepErr.message}` : "ALLOWED!"
+  );
+
+  const { data: rep1Id, error: rep1Err } = await clientA.rpc("create_report", {
+    p_item_type: "note",
+    p_item_id: testNote.id,
+    p_kind: "copyright",
+    p_details: "This PDF appears copied from another published textbook.",
+  });
+  const { data: anonHiddenCheck } = await anonClient
+    .from("notes")
+    .select("id")
+    .eq("id", testNote.id);
+  assert(
+    "Rule 4: First copyright report auto-hides item from public/anon",
+    !rep1Err && Boolean(rep1Id) && (anonHiddenCheck?.length ?? -1) === 0,
+    `anonRows=${anonHiddenCheck?.length}`
+  );
+
+  // Promote Student C temporarily to admin, restore the note ('keep')
+  await admin.from("profiles").update({ role: "admin" }).eq("id", userC.id);
+  await clientC.rpc("admin_resolve_report", {
+    p_report_id: rep1Id,
+    p_resolution: "keep",
+    p_note: "Verified original permitted link",
+  });
+  const { data: anonRestoredCheck } = await anonClient
+    .from("notes")
+    .select("id")
+    .eq("id", testNote.id);
+  assert(
+    "Rule 4: Admin keep restores visibility",
+    anonRestoredCheck?.length === 1,
+    `anonRows=${anonRestoredCheck?.length}`
+  );
+
+  // New copyright report from Student A MUST NOT auto-hide the restored item again!
+  const { error: rep2Err } = await clientA.rpc("create_report", {
+    p_item_type: "note",
+    p_item_id: testNote.id,
+    p_kind: "copyright",
+    p_details: "Reporting again to verify restored item stays visible.",
+  });
+  const { data: anonStillVisible } = await anonClient
+    .from("notes")
+    .select("id")
+    .eq("id", testNote.id);
+  assert(
+    "Rule 4: Repeat copyright report does NOT auto-hide restored item",
+    !rep2Err && anonStillVisible?.length === 1,
+    `anonRows=${anonStillVisible?.length}`
+  );
+
+  // Max 3 copyright reports per user per day (Student A already has 2 today -> 3rd ok, 4th blocked!)
+  const { data: note2 } = await admin
+    .from("notes")
+    .insert({ chapter_id: pubChapter.id, title: `RLS Note 2 ${stamp}`, source_url: "https://example.com/n2.pdf", published: true })
+    .select()
+    .single();
+  const { data: note3 } = await admin
+    .from("notes")
+    .insert({ chapter_id: pubChapter.id, title: `RLS Note 3 ${stamp}`, source_url: "https://example.com/n3.pdf", published: true })
+    .select()
+    .single();
+  const { error: rep3Err } = await clientA.rpc("create_report", {
+    p_item_type: "note",
+    p_item_id: note2.id,
+    p_kind: "copyright",
+    p_details: "Third copyright report today for daily limit test.",
+  });
+  const { error: rep4Err } = await clientA.rpc("create_report", {
+    p_item_type: "note",
+    p_item_id: note3.id,
+    p_kind: "copyright",
+    p_details: "Fourth copyright report today MUST be rejected.",
+  });
+  assert(
+    "Rule 4: Max 3 copyright reports per user per IST day enforced",
+    !rep3Err && Boolean(rep4Err),
+    `rep3=${rep3Err?.message ?? "ok"}, rep4=${rep4Err?.message ?? "ALLOWED!"}`
+  );
+
+  // Rule 5: Deleting Student A's files + account removes files and keeps admin_logs intact
+  const { data: cLogs } = await admin
+    .from("admin_logs")
+    .select("id")
+    .eq("admin_id", userC.id);
+  const cLogIds = (cLogs ?? []).map((l) => l.id);
+
+  await admin.storage.from("submission-files").remove([linkedPdfPath]);
+  await admin.auth.admin.deleteUser(userC.id);
+  const deletedReviewerId = userC.id;
+  userC = null;
+  const { data: cLogsAfter } = await admin
+    .from("admin_logs")
+    .select("id, admin_id, admin_label")
+    .in("id", cLogIds.length > 0 ? cLogIds : ["00000000-0000-0000-0000-000000000000"]);
+  assert(
+    "Rule 5: Deleting reviewing admin preserves admin_logs rows",
+    cLogIds.length >= 1 && cLogsAfter?.length === cLogIds.length && cLogsAfter.every((l) => l.admin_id === null),
+    `survived=${cLogsAfter?.length ?? 0}/${cLogIds.length} (former=${deletedReviewerId.slice(0, 6)})`
+  );
+
+  if (cLogIds.length > 0) await admin.from("admin_logs").delete().in("id", cLogIds);
+  await admin.from("reports").delete().in("item_id", [testNote.id, note2.id, note3.id]);
+  await admin.from("submissions").delete().eq("id", subId);
+
   const failed = results.filter((r) => !r.pass);
   console.log(`\nSummary: ${results.length - failed.length}/${results.length} passed.`);
   if (failed.length > 0) process.exitCode = 1;
 } finally {
-  // Delete temp users first (cascades student_papers, student_groups, student_elective_slots)
+  // Delete temp users first (cascades student_papers, student_groups, student_elective_slots, submissions)
   if (userA) await admin.auth.admin.deleteUser(userA.id);
   if (userB) await admin.auth.admin.deleteUser(userB.id);
+  if (userC) await admin.auth.admin.deleteUser(userC.id);
   // Then delete temp courses (must delete papers before slots due to ON DELETE RESTRICT)
   if (tempCourseId) {
     await admin.from("papers").delete().eq("course_id", tempCourseId);

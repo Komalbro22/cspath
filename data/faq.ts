@@ -19,9 +19,9 @@ export const FAQ_ITEMS: FaqItem[] = [
   },
   {
     id: "what-works-now",
-    question: "What can I try right now?",
+    question: "What works right now?",
     answer:
-      "You can test the interactive daily target calculator and browse the course level structure. Student accounts, chapter tracking, quizzes, mistake notebook, and note submissions are planned for upcoming releases.",
+      "You can sign in with Google, email and password, or a magic link; reset a forgotten password; test the daily target calculator; browse published courses; choose your groups and papers once a course has published content; view your dashboard target in IST; and delete your student account anytime. Video progress tracking, chapter quizzes, mistake notebook, and community note submissions are coming next.",
   },
   {
     id: "mobile-support",
