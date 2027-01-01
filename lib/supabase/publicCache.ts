@@ -803,3 +803,112 @@ export const getCachedDetailedCoverage = unstable_cache(
   ["public-detailed-coverage"],
   { tags: [PUBLIC_CACHE_TAG], revalidate: PUBLIC_REVALIDATE_SECONDS }
 );
+
+export interface CachedUpdateSummary {
+  id: string;
+  slug: string;
+  title: string;
+  summary: string;
+  category: string;
+  course_tag: string;
+  source_name: string;
+  published_at: string | null;
+  updated_at: string;
+  featured_image_url: string | null;
+}
+
+export const getCachedPublishedUpdates = unstable_cache(
+  async (
+    limit = 60
+  ): Promise<{ items: CachedUpdateSummary[]; tableReady: boolean }> => {
+    if (!hasSupabaseEnv()) return { items: [], tableReady: false };
+    try {
+      const supabase = createPublicClient();
+      const { data, error } = await supabase
+        .from("updates")
+        .select(
+          "id, slug, title, summary, category, course_tag, source_name, published_at, updated_at, featured_image_url"
+        )
+        .eq("status", "published")
+        .order("published_at", { ascending: false, nullsFirst: false })
+        .order("updated_at", { ascending: false })
+        .limit(limit);
+
+      if (error) return { items: [], tableReady: false };
+      return { items: data ?? [], tableReady: true };
+    } catch {
+      return { items: [], tableReady: false };
+    }
+  },
+  ["public-updates-list"],
+  { tags: [PUBLIC_CACHE_TAG], revalidate: PUBLIC_REVALIDATE_SECONDS }
+);
+
+export const getCachedUpdateBySlug = unstable_cache(
+  async (
+    slug: string
+  ): Promise<
+    | {
+        status: "ok";
+        item: {
+          id: string;
+          slug: string;
+          title: string;
+          summary: string;
+          quick_answer: string;
+          body_html: string;
+          category: string;
+          course_tag: string;
+          source_name: string;
+          source_url: string;
+          published_at: string | null;
+          author_name: string;
+          seo_title: string;
+          seo_description: string;
+          faq: unknown;
+          key_dates: unknown;
+          internal_links: unknown;
+          status: "draft" | "published";
+          featured_image_url: string | null;
+          updated_at: string;
+        };
+      }
+    | { status: "redirect"; redirectTo: string }
+    | { status: "not_found" }
+  > => {
+    if (!hasSupabaseEnv()) return { status: "not_found" };
+    try {
+      const supabase = createPublicClient();
+      const { data, error } = await supabase
+        .from("updates")
+        .select(
+          "id, slug, title, summary, quick_answer, body_html, category, course_tag, source_name, source_url, published_at, author_name, seo_title, seo_description, faq, key_dates, internal_links, status, featured_image_url, updated_at"
+        )
+        .eq("slug", slug)
+        .eq("status", "published")
+        .maybeSingle();
+
+      if (error) return { status: "not_found" };
+      if (data) return { status: "ok", item: data };
+
+      const { data: red } = await supabase
+        .from("update_slug_redirects")
+        .select("updates!inner(slug, status)")
+        .eq("old_slug", slug)
+        .eq("updates.status", "published")
+        .maybeSingle();
+
+      if (red) {
+        const uObj = Array.isArray(red.updates) ? red.updates[0] : red.updates;
+        if (uObj?.slug) {
+          return { status: "redirect", redirectTo: `/updates/${uObj.slug}` };
+        }
+      }
+      return { status: "not_found" };
+    } catch {
+      return { status: "not_found" };
+    }
+  },
+  ["public-update-by-slug"],
+  { tags: [PUBLIC_CACHE_TAG], revalidate: PUBLIC_REVALIDATE_SECONDS }
+);

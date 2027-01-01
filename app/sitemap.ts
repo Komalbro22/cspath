@@ -16,6 +16,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     "/courses",
     "/notes",
     "/questions",
+    "/updates",
     "/contributors",
     "/about",
     "/privacy",
@@ -33,7 +34,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   try {
     const supabase = createPublicClient();
-    const [coursesRes, papersRes, chaptersRes, notesRes, questionsRes, formatsRes, lecturesRes] =
+    const [coursesRes, papersRes, chaptersRes, notesRes, questionsRes, formatsRes, lecturesRes, updatesRes] =
       await Promise.all([
         supabase
           .from("courses")
@@ -64,6 +65,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
           .select("chapter_id, updated_at")
           .eq("published", true)
           .eq("hidden_by_report", false),
+        supabase
+          .from("updates")
+          .select("slug, updated_at")
+          .eq("status", "published"),
       ]);
 
     const courses = coursesRes.data ?? [];
@@ -172,6 +177,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
           lastModified: new Date(updatedAt),
           changeFrequency: "weekly",
           priority: 0.75,
+        });
+      }
+    }
+
+    if (!updatesRes.error) {
+      for (const u of updatesRes.data ?? []) {
+        entries.push({
+          url: `${siteConfig.url}/updates/${u.slug}`,
+          lastModified: new Date(u.updated_at),
+          changeFrequency: "weekly",
+          priority: 0.85,
         });
       }
     }

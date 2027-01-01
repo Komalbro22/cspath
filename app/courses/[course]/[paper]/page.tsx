@@ -12,6 +12,7 @@ import {
   getCachedContentCoverage,
   getCachedPaperWithChapters,
 } from "@/lib/supabase/publicCache";
+import { RelatedUpdatesBox } from "@/components/RelatedUpdatesBox";
 
 type PageProps = {
   params: Promise<{ course: string; paper: string }>;
@@ -124,6 +125,8 @@ export default async function PaperChaptersPage({ params }: PageProps) {
             </ul>
           </section>
         )}
+
+        <RelatedUpdatesBox courseSlug={course.slug} />
       </Container>
     </>
   );

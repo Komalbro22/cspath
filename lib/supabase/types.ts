@@ -823,6 +823,94 @@ export type Database = {
         };
         Relationships: [];
       };
+      updates: {
+        Row: {
+          id: string;
+          slug: string;
+          title: string;
+          summary: string;
+          quick_answer: string;
+          body_html: string;
+          category: string;
+          course_tag: string;
+          source_name: string;
+          source_url: string;
+          published_at: string | null;
+          author_name: string;
+          seo_title: string;
+          seo_description: string;
+          faq: Json;
+          key_dates: Json;
+          internal_links: Json;
+          status: "draft" | "published";
+          featured_image_url: string | null;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          slug: string;
+          title: string;
+          summary?: string;
+          quick_answer?: string;
+          body_html: string;
+          category: string;
+          course_tag?: string;
+          source_name?: string;
+          source_url: string;
+          published_at?: string | null;
+          author_name?: string;
+          seo_title?: string;
+          seo_description?: string;
+          faq?: Json;
+          key_dates?: Json;
+          internal_links?: Json;
+          status?: "draft" | "published";
+          featured_image_url?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          slug?: string;
+          title?: string;
+          summary?: string;
+          quick_answer?: string;
+          body_html?: string;
+          category?: string;
+          course_tag?: string;
+          source_name?: string;
+          source_url?: string;
+          published_at?: string | null;
+          author_name?: string;
+          seo_title?: string;
+          seo_description?: string;
+          faq?: Json;
+          key_dates?: Json;
+          internal_links?: Json;
+          status?: "draft" | "published";
+          featured_image_url?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      update_slug_redirects: {
+        Row: {
+          old_slug: string;
+          update_id: string;
+          created_at: string;
+        };
+        Insert: {
+          old_slug: string;
+          update_id: string;
+          created_at?: string;
+        };
+        Update: {
+          update_id?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;

@@ -104,6 +104,14 @@ export function Footer() {
               </li>
               <li>
                 <Link
+                  href="/updates"
+                  className="text-ink hover:text-primary-text transition-colors"
+                >
+                  ICSI Updates
+                </Link>
+              </li>
+              <li>
+                <Link
                   href="/contributors"
                   className="text-ink hover:text-primary-text transition-colors"
                 >

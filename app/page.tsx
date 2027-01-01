@@ -16,7 +16,9 @@ import { formatISTDate } from "@/lib/date";
 import {
   getCachedDetailedCoverage,
   getCachedHomeData,
+  getCachedPublishedUpdates,
 } from "@/lib/supabase/publicCache";
+import { COURSE_TAG_LABELS, isUpdateCourseTag } from "@/lib/updates";
 
 type RecentItem = {
   id: string;
@@ -31,7 +33,13 @@ export default async function HomePage() {
   const [
     { courses, papers, chapters, studyNotes, questions, formats, lectures },
     coverage,
-  ] = await Promise.all([getCachedHomeData(), getCachedDetailedCoverage()]);
+    updatesData,
+  ] = await Promise.all([
+    getCachedHomeData(),
+    getCachedDetailedCoverage(),
+    getCachedPublishedUpdates(3),
+  ]);
+  const latestUpdates = updatesData.items;
 
   const courseById = new Map(courses.map((c) => [c.id, c]));
   const paperById = new Map(papers.map((p) => [p.id, p]));
@@ -595,6 +603,68 @@ export default async function HomePage() {
                   </Link>
                 );
               })}
+            </div>
+          </Container>
+        </section>
+      )}
+
+      {/* 4.5. Latest verified ICSI updates (hidden when empty) */}
+      {latestUpdates.length > 0 && (
+        <section
+          aria-labelledby="updates-heading"
+          className="border-t border-border py-12 md:py-16"
+        >
+          <Container className="space-y-6">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+              <div className="max-w-2xl space-y-1.5">
+                <h2
+                  id="updates-heading"
+                  className="text-2xl font-bold tracking-tight text-ink sm:text-3xl"
+                >
+                  Latest ICSI updates
+                </h2>
+                <p className="text-sm text-ink-muted sm:text-base">
+                  Verified exam dates, registration forms, results, and syllabus
+                  amendments — linked to official ICSI announcements.
+                </p>
+              </div>
+              <Link
+                href="/updates"
+                className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-primary-text hover:underline"
+              >
+                All updates
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              {latestUpdates.map((u) => (
+                <Link
+                  key={u.id}
+                  href={`/updates/${u.slug}`}
+                  className="group flex flex-col justify-between gap-3 rounded-2xl border border-border bg-surface p-5 transition-colors hover:border-primary/40 hover:bg-surface-muted/40"
+                >
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge tone="neutral">{u.category}</Badge>
+                      {isUpdateCourseTag(u.course_tag) && u.course_tag !== "all" && (
+                        <Badge tone="primary">{COURSE_TAG_LABELS[u.course_tag]}</Badge>
+                      )}
+                    </div>
+                    <h3 className="text-base font-bold text-ink leading-snug group-hover:text-primary-text line-clamp-2">
+                      {u.title}
+                    </h3>
+                    {u.summary && (
+                      <p className="text-xs text-ink-muted line-clamp-2">
+                        {u.summary}
+                      </p>
+                    )}
+                  </div>
+                  <span className="text-[11px] font-medium text-ink-muted tabular-nums">
+                    {formatISTDate(u.published_at ?? u.updated_at)}
+                  </span>
+                </Link>
+              ))}
             </div>
           </Container>
         </section>
