@@ -13,7 +13,10 @@ import { HomeSearch, type SearchableStudyItem } from "@/components/HomeSearch";
 import { TargetCalculator } from "@/components/TargetCalculator";
 import { CourseIcon } from "@/components/CourseIcon";
 import { formatISTDate } from "@/lib/date";
-import { getCachedHomeData } from "@/lib/supabase/publicCache";
+import {
+  getCachedDetailedCoverage,
+  getCachedHomeData,
+} from "@/lib/supabase/publicCache";
 
 type RecentItem = {
   id: string;
@@ -25,15 +28,10 @@ type RecentItem = {
 };
 
 export default async function HomePage() {
-  const {
-    courses,
-    papers,
-    chapters,
-    studyNotes,
-    questions,
-    formats,
-    lectures,
-  } = await getCachedHomeData();
+  const [
+    { courses, papers, chapters, studyNotes, questions, formats, lectures },
+    coverage,
+  ] = await Promise.all([getCachedHomeData(), getCachedDetailedCoverage()]);
 
   const courseById = new Map(courses.map((c) => [c.id, c]));
   const paperById = new Map(papers.map((p) => [p.id, p]));
@@ -257,6 +255,72 @@ export default async function HomePage() {
           </div>
         </Container>
       </section>
+
+      {/* 1.5. Start here funnel — papers with real published content */}
+      {coverage.readyPapers.length > 0 && (
+        <section
+          aria-labelledby="start-here-heading"
+          className="border-b border-border bg-primary-soft/25 py-10 md:py-12"
+        >
+          <Container className="space-y-5">
+            <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+              <div className="space-y-1">
+                <Badge tone="success">Start here · Content ready now</Badge>
+                <h2
+                  id="start-here-heading"
+                  className="text-xl font-bold tracking-tight text-ink sm:text-2xl"
+                >
+                  Jump straight into papers with study material
+                </h2>
+              </div>
+              <p className="text-xs text-ink-muted">
+                Other papers show syllabus checklists &amp; official ICSI PDFs while notes are being added.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+              {coverage.readyPapers.slice(0, 3).map((rp, idx) => (
+                <Link
+                  key={rp.paperId}
+                  href={`/courses/${rp.courseSlug}/${rp.paperSlug}`}
+                  className="group flex flex-col justify-between gap-4 rounded-2xl border border-primary/25 bg-surface p-5 transition-colors hover:border-primary hover:bg-surface-muted/40"
+                >
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge tone={idx === 0 ? "primary" : "neutral"}>
+                        {rp.courseName} · Paper {rp.paperCode}
+                      </Badge>
+                      <span className="text-[11px] font-medium text-ink-muted tabular-nums">
+                        {rp.chaptersWithContent} {rp.chaptersWithContent === 1 ? "chapter" : "chapters"} with content
+                      </span>
+                    </div>
+                    <h3 className="text-base font-bold text-ink leading-snug group-hover:text-primary-text">
+                      {rp.paperTitle}
+                    </h3>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 border-t border-border pt-3 text-xs font-medium">
+                    <span className="text-ink-muted tabular-nums">
+                      {[
+                        rp.notes > 0 ? `${rp.notes} ${rp.notes === 1 ? "note" : "notes"}` : null,
+                        rp.questions > 0 ? `${rp.questions} ${rp.questions === 1 ? "Q" : "Qs"}` : null,
+                        rp.lectures > 0 ? `${rp.lectures} ${rp.lectures === 1 ? "lecture" : "lectures"}` : null,
+                        rp.formats > 0 ? `${rp.formats} ${rp.formats === 1 ? "format" : "formats"}` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                    <span className="inline-flex items-center gap-1 font-semibold text-primary-text">
+                      Open
+                      <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                    </span>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </Container>
+        </section>
+      )}
 
       {/* 2. Choose level: CSEET / Executive / Professional */}
       {courses.length > 0 && (

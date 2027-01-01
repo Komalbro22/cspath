@@ -4,7 +4,10 @@ import { ArrowRight, BookOpen, FileText } from "lucide-react";
 import { Badge, Container } from "@/components/ui/Primitives";
 import { formatISTDate } from "@/lib/date";
 import { siteConfig } from "@/lib/siteConfig";
-import { getCachedNotesIndexData } from "@/lib/supabase/publicCache";
+import {
+  getCachedDetailedCoverage,
+  getCachedNotesIndexData,
+} from "@/lib/supabase/publicCache";
 
 export const metadata: Metadata = {
   title: "Study Notes",
@@ -20,8 +23,11 @@ export const metadata: Metadata = {
 };
 
 export default async function NotesIndexPage() {
-  const { courses, papers, chapters, studyNotes } =
-    await getCachedNotesIndexData();
+  const [{ courses, papers, chapters, studyNotes }, coverage] =
+    await Promise.all([
+      getCachedNotesIndexData(),
+      getCachedDetailedCoverage(),
+    ]);
 
   const courseById = new Map(courses.map((c) => [c.id, c]));
   const paperById = new Map(papers.map((p) => [p.id, p]));
@@ -102,6 +108,26 @@ export default async function NotesIndexPage() {
             three CS levels.
           </p>
         </div>
+
+        {coverage.readyPapers.length > 0 && (
+          <div className="flex flex-col gap-3 rounded-2xl border border-border bg-surface-muted/60 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-ink-muted">
+              <strong className="text-ink">Live now:</strong>{" "}
+              {coverage.readyPapers
+                .filter((p) => p.notes > 0)
+                .map((p) => `${p.courseName} Paper ${p.paperCode} (${p.paperTitle})`)
+                .join(", ") || `${coverage.readyPapers[0].courseName} Paper ${coverage.readyPapers[0].paperCode}`}
+              {" "}· Other papers are currently syllabus-only while notes are being added.
+            </p>
+            <Link
+              href={`/courses/${coverage.readyPapers[0].courseSlug}/${coverage.readyPapers[0].paperSlug}`}
+              className="inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold text-primary-text hover:underline"
+            >
+              Start here
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          </div>
+        )}
 
         {paperGroups.length === 0 ? (
           <div className="rounded-3xl border border-dashed border-border bg-surface p-8 text-center space-y-4">

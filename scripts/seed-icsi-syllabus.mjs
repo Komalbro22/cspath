@@ -53,10 +53,6 @@ const DATA = [
         title: "ICSI Study Material — Business Communication (CSEET, 18 Dec 2025)",
         source_url: "https://icsi-static.b-cdn.net/icsi-prod/media/cms_uploads/paper-1-business-communication-cseet-18122025-e34cf674.pdf",
       },
-      {
-        title: "ICSI Mirror — Business Communication (CSEET)",
-        source_url: "https://test.icsi.edu/media/webmodules/student/Paper_1_Business_Communication_CSEET_18122025.pdf",
-      },
     ],
   },
   {
@@ -83,10 +79,6 @@ const DATA = [
       {
         title: "ICSI Study Material — Fundamentals of Accounting (CSEET, 18 Dec 2025)",
         source_url: "https://icsi-static.b-cdn.net/icsi-prod/media/cms_uploads/paper-2-fundamental-of-accounting-cseet-18122025-5c581aaa.pdf",
-      },
-      {
-        title: "ICSI Mirror — Fundamentals of Accounting (CSEET)",
-        source_url: "https://test.icsi.edu/media/webmodules/student/Paper_2_Fundamental_of_Accounting_CSEET_18122025.pdf",
       },
     ],
   },
@@ -119,10 +111,6 @@ const DATA = [
         title: "ICSI Study Material — Economic and Business Environment (CSEET, 18 Dec 2025)",
         source_url: "https://icsi-static.b-cdn.net/icsi-prod/media/cms_uploads/paper-3-economic-and-business-environment-cseet-18122025-ea07511a.pdf",
       },
-      {
-        title: "ICSI Mirror — Economic and Business Environment (CSEET)",
-        source_url: "https://test.icsi.edu/media/webmodules/student/Paper_3_Economic_and_Business_Environment_CSEET_18122025.pdf",
-      },
     ],
   },
   {
@@ -151,10 +139,6 @@ const DATA = [
       {
         title: "ICSI Study Material — Business Laws & Management (CSEET, 18 Dec 2025)",
         source_url: "https://icsi-static.b-cdn.net/icsi-prod/media/cms_uploads/paper-4-business-law-management-cseet-18122025-c31dfb06.pdf",
-      },
-      {
-        title: "ICSI Mirror — Business Laws & Management (CSEET)",
-        source_url: "https://test.icsi.edu/media/webmodules/student/Paper_4_Business_Law_&_Management_CSEET_18122025.pdf",
       },
       {
         title: "ICSI Mar 2026 Corrigendum — Business Laws & Management",
@@ -199,10 +183,6 @@ const DATA = [
         title: "ICSI Study Material — JIGL Module (Code 521)",
         source_url: "https://icsis3-console.icsi.edu:9002/icsi-prod/media/cms_uploads/jigl7454845410012025-a99d4cae.pdf",
       },
-      {
-        title: "ICSI Mirror — JIGL Module",
-        source_url: "https://test.icsi.edu/media/webmodules/Academics/JIGL7454845410012025.pdf",
-      },
     ],
   },
   {
@@ -235,10 +215,6 @@ const DATA = [
       "Key Managerial Personnel (KMPs) and their Remuneration",
     ],
     notes: [
-      {
-        title: "ICSI Study Material — Company Law & Practice (Code 522)",
-        source_url: "https://test.icsi.edu/media/webmodules/Academics/Company_Law_Practices.pdf",
-      },
       {
         title: "ICSI Dec 2026 Supplement — Company Law & Practice",
         source_url: "https://icsis3-console.icsi.edu:9002/icsi-prod/media/cms_uploads/company-law-and-practice-01-dec-25-to-31-may-2026-dec-2026-attempt-e7da07f8.pdf",
@@ -278,10 +254,6 @@ const DATA = [
       "The Child and Adolescent Labour (Prohibition and Regulation) Act, 1986",
     ],
     notes: [
-      {
-        title: "ICSI Study Material — SBILL Module (Code 523)",
-        source_url: "https://test.icsi.edu/media/webmodules/Academics/SBILL_10012025545454.pdf",
-      },
       {
         title: "ICSI Dec 2026 Supplement — SBILL",
         source_url: "https://icsis3-console.icsi.edu:9002/icsi-prod/media/cms_uploads/sbill-01-dec-25-to-31-may-2026-dec-2026-attempt-701397df.pdf",
