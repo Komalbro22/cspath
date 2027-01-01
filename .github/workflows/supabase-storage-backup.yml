@@ -1,0 +1,62 @@
+name: Supabase Storage PDF Backup
+
+on:
+  schedule:
+    # Weekly every Sunday at 02:30 UTC (08:00 IST) — 30 min after pg_dump
+    - cron: "30 2 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  storage-backup:
+    name: Mirror submission-files PDFs
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check secrets are configured
+        id: check
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: |
+          if [ -z "$NEXT_PUBLIC_SUPABASE_URL" ] || [ -z "$SUPABASE_SECRET_KEY" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Skipping Storage PDF backup because NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SECRET_KEY GitHub secret is not set yet. See BACKUP_GUIDE.md."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.configured == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.configured == 'true'
+        with:
+          node-version: "22"
+
+      - name: Download all objects from submission-files bucket
+        if: steps.check.outputs.configured == 'true'
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          BACKUP_BUCKET: submission-files
+        run: node scripts/backup-storage.mjs
+
+      - name: Compress and upload Storage PDF backup (90 days retention)
+        if: steps.check.outputs.configured == 'true'
+        run: |
+          STAMP=$(date -u +%Y%m%d_%H%M%S)
+          tar -czf "cspath_storage_${STAMP}.tar.gz" -C backups/storage submission-files
+          ls -lh "cspath_storage_${STAMP}.tar.gz"
+
+      - name: Upload downloadable Storage artifact
+        if: steps.check.outputs.configured == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cspath-storage-backup-${{ github.run_id }}
+          path: cspath_storage_*.tar.gz
+          retention-days: 90
+          if-no-files-found: error

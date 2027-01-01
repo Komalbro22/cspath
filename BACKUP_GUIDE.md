@@ -51,3 +51,33 @@ psql "$TARGET_DB_URL" -f cspath_db_YYYYMMDD_HHMMSS.sql
 ```
 
 Test restoring to a scratch/free Supabase project before ever restoring over production.
+
+---
+
+## 5. Backing up Supabase Storage PDFs (`submission-files`)
+
+**Important:** `pg_dump` only backs up database tables/metadata — it does **not** include the actual PDF files stored in Supabase Storage (`submission-files`).
+
+### Option A — Automated weekly GitHub Actions backup (included)
+Workflow: `.github/workflows/supabase-storage-backup.yml` (runs Sundays at 02:30 UTC / 08:00 IST; safely skips until secrets are set so it won't cause noisy failures).
+
+To enable it:
+1. Go to **GitHub → `Komalbro22/cspath` → Settings → Secrets and variables → Actions**.
+2. Add two secrets:
+   - `NEXT_PUBLIC_SUPABASE_URL` → `https://sfmmyuzmxzwszkglwlkp.supabase.co`
+   - `SUPABASE_SECRET_KEY` → your Supabase secret key *(never commit or paste in chat)*
+3. Trigger manually once from **Actions → Supabase Storage PDF Backup → Run workflow**.
+4. Download the `cspath-storage-backup-<run-id>` `.tar.gz` artifact (kept **90 days**).
+
+### Option B — Manual backup on Windows (zero GitHub secrets needed)
+```powershell
+$env:NEXT_PUBLIC_SUPABASE_URL = "https://sfmmyuzmxzwszkglwlkp.supabase.co"
+$env:SUPABASE_SECRET_KEY = "<your-secret-key>"
+node scripts/backup-storage.mjs
+Remove-Item Env:\SUPABASE_SECRET_KEY
+```
+Files are saved inside `./backups/storage/submission-files/` (gitignored — never committed).
+
+### Note on scale & cost
+- While total Storage stays well under **1 GB** (Supabase Free plan limit; `/admin` warns at 800 MB), GitHub Actions artifacts work nicely for free.
+- Once PDFs exceed ~250–300 MB, consider syncing `./backups/storage/` to a local drive or **Cloudflare R2** (10 GB/month free, zero egress fees) using `rclone` or `scripts/backup-storage.mjs` instead of storing large tarballs in GitHub artifacts.
