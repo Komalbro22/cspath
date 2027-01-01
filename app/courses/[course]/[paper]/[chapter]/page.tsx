@@ -15,8 +15,11 @@ import {
   Users,
 } from "lucide-react";
 import { ChapterTabsShell } from "@/components/ChapterTabsShell";
+import { ChapterProgressControl } from "@/components/ChapterProgressControl";
 import { ReportButton } from "@/components/ReportButton";
 import { formatBytes } from "@/lib/format";
+import { type ChapterProgressStatus } from "@/lib/progress";
+import { getAuthContext } from "@/lib/supabase/queries";
 import { resolveChapterBySlugs } from "@/lib/supabase/chapterQueries";
 import {
   getCachedChapterOverviewContent,
@@ -166,9 +169,55 @@ export default async function ChapterOverviewPage({ params }: PageProps) {
     icon: typeof BookOpen;
   }[];
 
+  // Fetch caller's own chapter_progress row only when signed in (never cached).
+  let progressReady = false;
+  let myProgress: {
+    status: ChapterProgressStatus;
+    next_revision_due_at: string | null;
+    revision_count: number;
+  } = {
+    status: "not_started",
+    next_revision_due_at: null,
+    revision_count: 0,
+  };
+
+  if (ctx.hasSignedInUser) {
+    const auth = await getAuthContext();
+    if (auth) {
+      const supabase = await createClient();
+      const { data: progRow, error: progErr } = await supabase
+        .from("chapter_progress")
+        .select("status, next_revision_due_at, revision_count")
+        .eq("user_id", auth.user.id)
+        .eq("chapter_id", ctx.chapter.id)
+        .maybeSingle();
+
+      if (!progErr) {
+        progressReady = true;
+        if (progRow) {
+          myProgress = {
+            status: progRow.status,
+            next_revision_due_at: progRow.next_revision_due_at,
+            revision_count: progRow.revision_count,
+          };
+        }
+      }
+    }
+  }
+
   return (
     <ChapterTabsShell ctx={ctx} activeTab="overview">
       <div className="mx-auto max-w-4xl space-y-10">
+        {ctx.hasSignedInUser && progressReady && (
+          <ChapterProgressControl
+            chapterId={ctx.chapter.id}
+            chapterPath={ctx.basePath}
+            initialStatus={myProgress.status}
+            initialNextDue={myProgress.next_revision_due_at}
+            initialRevisionCount={myProgress.revision_count}
+          />
+        )}
+
         {/* 1. Video lectures first */}
         <section className="space-y-4">
           <div className="flex items-center justify-between">

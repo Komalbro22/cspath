@@ -3,9 +3,12 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
   AlertTriangle,
+  ArrowRight,
   CalendarClock,
   CheckCircle2,
+  ListChecks,
   LogOut,
+  RotateCw,
   Settings2,
   Shield,
 } from "lucide-react";
@@ -22,6 +25,14 @@ import {
   getDefaultRevisionDays,
 } from "@/lib/calculator";
 import { getDaysUntilIST } from "@/lib/date";
+import {
+  buildTodaysTasks,
+  computeProgressMetrics,
+  getTodayISTDateKey,
+  PROGRESS_LABELS,
+  type ProgressChapterInput,
+  type ProgressSnapshot,
+} from "@/lib/progress";
 
 export const metadata: Metadata = {
   title: "Dashboard",
@@ -92,34 +103,70 @@ export default async function DashboardPage({
     chapterCount: number;
   }[] = [];
 
-  let totalEffortHours = 0;
+  const progressChapters: ProgressChapterInput[] = [];
+  let progressTableReady = true;
+  const progressMap = new Map<string, ProgressSnapshot>();
 
-  if (activePaperIds.length > 0) {
-    const [{ data: paperRows }, { data: chapterRows }] = await Promise.all([
-      supabase
-        .from("papers")
-        .select("id, slug, code, title, group_number, paper_type")
-        .in("id", activePaperIds)
-        .eq("published", true)
-        .order("group_number", { ascending: true })
-        .order("sort_order", { ascending: true }),
-      supabase
-        .from("chapters")
-        .select("paper_id, effort_hours")
-        .in("paper_id", activePaperIds)
-        .eq("published", true),
-    ]);
+  if (activePaperIds.length > 0 && courseRes.data) {
+    const [{ data: paperRows }, { data: chapterRows }, progRes] =
+      await Promise.all([
+        supabase
+          .from("papers")
+          .select("id, slug, code, title, group_number, paper_type")
+          .in("id", activePaperIds)
+          .eq("published", true)
+          .order("group_number", { ascending: true })
+          .order("sort_order", { ascending: true }),
+        supabase
+          .from("chapters")
+          .select("id, paper_id, slug, title, effort_hours, sort_order")
+          .in("paper_id", activePaperIds)
+          .eq("published", true)
+          .order("sort_order", { ascending: true }),
+        supabase
+          .from("chapter_progress")
+          .select(
+            "chapter_id, status, first_completed_at, last_revised_at, next_revision_due_at, revision_count"
+          )
+          .eq("user_id", ctx.user.id),
+      ]);
 
-    const publishedIds = new Set((paperRows ?? []).map((p) => p.id));
+    if (progRes.error) {
+      progressTableReady = false;
+    } else {
+      for (const row of progRes.data ?? []) {
+        progressMap.set(row.chapter_id, {
+          status: row.status,
+          first_completed_at: row.first_completed_at,
+          last_revised_at: row.last_revised_at,
+          next_revision_due_at: row.next_revision_due_at,
+          revision_count: row.revision_count,
+        });
+      }
+    }
+
+    const paperById = new Map((paperRows ?? []).map((p) => [p.id, p]));
     const hoursByPaper: Record<string, number> = {};
     const countByPaper: Record<string, number> = {};
 
     for (const ch of chapterRows ?? []) {
-      if (!publishedIds.has(ch.paper_id)) continue;
+      const p = paperById.get(ch.paper_id);
+      if (!p) continue;
       const h = Number(ch.effort_hours);
       hoursByPaper[ch.paper_id] = (hoursByPaper[ch.paper_id] ?? 0) + h;
       countByPaper[ch.paper_id] = (countByPaper[ch.paper_id] ?? 0) + 1;
-      totalEffortHours += h;
+      progressChapters.push({
+        id: ch.id,
+        paper_id: ch.paper_id,
+        title: ch.title,
+        slug: ch.slug,
+        effort_hours: h,
+        sort_order: ch.sort_order,
+        paperCode: p.code,
+        paperSlug: p.slug,
+        paperTitle: p.title,
+        courseSlug: courseRes.data.slug,
+      });
     }
 
     activePapers = (paperRows ?? []).map((p) => ({
@@ -129,12 +176,17 @@ export default async function DashboardPage({
     }));
   }
 
+  const todayIST = getTodayISTDateKey();
+  const metrics = computeProgressMetrics(progressChapters, progressMap);
+  const todaysTasks = buildTodaysTasks(progressChapters, progressMap, todayIST, 6);
+
   const attempt = attemptRes.data;
   const daysLeft = attempt ? getDaysUntilIST(attempt.exam_start_date) : null;
   const revisionDays = daysLeft !== null ? getDefaultRevisionDays(daysLeft) : 0;
+  // Daily target uses REMAINING effort hours so it drops every time a student finishes a chapter!
   const target =
     daysLeft !== null
-      ? calculateDailyTarget(totalEffortHours, daysLeft, revisionDays)
+      ? calculateDailyTarget(metrics.remainingEffortHours, daysLeft, revisionDays)
       : null;
   const availableHours = ctx.profile.daily_hours
     ? Number(ctx.profile.daily_hours)
@@ -154,7 +206,7 @@ export default async function DashboardPage({
             ? `Welcome back, ${ctx.profile.full_name}.`
             : "Your study dashboard."
         }
-        description="Days left and daily target count only your active published papers."
+        description="Days left, progress bars, and daily target update from remaining effort hours in your active published papers."
       />
 
       <Container className="py-10 md:py-14 space-y-8">
@@ -162,6 +214,14 @@ export default async function DashboardPage({
           <DraftBanner title="Admin access required">
             Your account has the <strong>student</strong> role and cannot open{" "}
             <code>/admin</code>.
+          </DraftBanner>
+        )}
+
+        {!progressTableReady && (
+          <DraftBanner title="Progress tracking migration pending">
+            Run <code>supabase/migrations/20270101000100_chapter_progress.sql</code>{" "}
+            to enable saving chapter completion and revision reminders. Showing
+            total syllabus hours for now.
           </DraftBanner>
         )}
 
@@ -211,12 +271,6 @@ export default async function DashboardPage({
                 </p>
               </div>
             </div>
-            <Link
-              href="/contribute"
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border-strong bg-surface px-4 text-sm font-semibold text-ink hover:bg-surface-muted"
-            >
-              Share notes
-            </Link>
             <Link
               href="/settings/subjects"
               className="inline-flex h-9 shrink-0 items-center justify-center rounded-xl bg-primary px-4 text-xs font-semibold text-white hover:bg-primary-hover"
@@ -287,23 +341,23 @@ export default async function DashboardPage({
             </p>
             <p className="text-xs text-ink-muted">
               {attempt
-                ? `Until ${attempt.exam_start_date}`
+                ? `Until ${attempt.exam_start_date} (IST)`
                 : "No exam attempt selected"}
             </p>
           </div>
 
           <div className="rounded-3xl border border-border bg-surface p-6 space-y-1.5">
             <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
-              Active effort hours
+              Remaining effort
             </p>
             <p className="font-display text-4xl font-bold tabular-nums text-ink">
-              {Math.round(totalEffortHours * 10) / 10}
+              {metrics.remainingEffortHours}
               <span className="ml-1 text-base font-medium text-ink-muted">
                 hrs
               </span>
             </p>
-            <p className="text-xs text-ink-muted">
-              From published chapters in active papers
+            <p className="text-xs text-ink-muted tabular-nums">
+              {metrics.completedEffortHours} of {metrics.totalEffortHours} hrs done
             </p>
           </div>
 
@@ -346,6 +400,126 @@ export default async function DashboardPage({
           </div>
         </div>
 
+        {/* Overall effort-weighted progress */}
+        {metrics.totalChapters > 0 && (
+          <section className="rounded-3xl border border-border bg-surface p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-bold text-ink">
+                Overall progress (effort-weighted)
+              </h2>
+              <span className="text-xs font-semibold text-ink-muted tabular-nums">
+                {metrics.completedCount} / {metrics.totalChapters} chapters completed
+              </span>
+            </div>
+
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                <div className="flex justify-between text-xs font-medium">
+                  <span className="text-ink">First reading</span>
+                  <span className="text-primary-text tabular-nums">
+                    {metrics.firstReadPct}% ({metrics.completedEffortHours} /{" "}
+                    {metrics.totalEffortHours} hrs)
+                  </span>
+                </div>
+                <div
+                  role="progressbar"
+                  aria-label="First reading progress"
+                  aria-valuenow={metrics.firstReadPct}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  className="h-3 w-full overflow-hidden rounded-full bg-surface-muted"
+                >
+                  <div
+                    className="h-full rounded-full bg-primary transition-all duration-300"
+                    style={{ width: `${metrics.firstReadPct}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex justify-between text-xs font-medium">
+                  <span className="text-ink">Revised at least once</span>
+                  <span className="text-success-text tabular-nums">
+                    {metrics.revisedPct}% ({metrics.revisedEffortHours} /{" "}
+                    {metrics.totalEffortHours} hrs)
+                  </span>
+                </div>
+                <div
+                  role="progressbar"
+                  aria-label="Revision progress"
+                  aria-valuenow={metrics.revisedPct}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  className="h-3 w-full overflow-hidden rounded-full bg-surface-muted"
+                >
+                  <div
+                    className="h-full rounded-full bg-success transition-all duration-300"
+                    style={{ width: `${metrics.revisedPct}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* Today's tasks */}
+        {todaysTasks.length > 0 && (
+          <section className="overflow-hidden rounded-3xl border border-border bg-surface">
+            <div className="flex items-center justify-between border-b border-border bg-surface-muted/60 px-6 py-4">
+              <h2 className="flex items-center gap-2 text-lg font-bold text-ink">
+                <ListChecks className="h-5 w-5 text-primary-text" aria-hidden="true" />
+                Today&apos;s tasks
+              </h2>
+              <span className="text-xs font-semibold text-ink-muted tabular-nums">
+                {todaysTasks.length} suggested
+              </span>
+            </div>
+            <ul className="divide-y divide-border">
+              {todaysTasks.map((task) => {
+                const badge =
+                  task.kind === "overdue_revision"
+                    ? { text: `Overdue · ${task.dueDate}`, tone: "bg-danger-soft text-danger" }
+                    : task.kind === "due_revision"
+                      ? { text: "Revision due today", tone: "bg-accent-soft text-accent-text" }
+                      : task.kind === "learning"
+                        ? { text: "In progress", tone: "bg-primary-soft text-primary-text" }
+                        : { text: "Up next", tone: "bg-surface-muted text-ink-muted" };
+                return (
+                  <li key={task.chapterId}>
+                    <Link
+                      href={task.href}
+                      className="flex flex-col gap-2 px-6 py-4 transition-colors hover:bg-surface-muted/50 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums ${badge.tone}`}
+                          >
+                            {(task.kind === "overdue_revision" || task.kind === "due_revision") && (
+                              <RotateCw className="h-3 w-3" aria-hidden="true" />
+                            )}
+                            {badge.text}
+                          </span>
+                          <span className="text-xs font-medium text-ink-muted">
+                            Paper {task.paperCode} · {PROGRESS_LABELS[task.status]}
+                          </span>
+                        </div>
+                        <p className="text-sm font-semibold text-ink break-words">
+                          {task.title}
+                        </p>
+                      </div>
+                      <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-primary-text tabular-nums">
+                        Est. ~{task.effortHours} hrs
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+
         {/* Pace status */}
         {target && (
           <div
@@ -380,7 +554,7 @@ export default async function DashboardPage({
           </div>
         )}
 
-        {/* Active papers */}
+        {/* Active papers with per-paper effort-weighted progress bars */}
         <section className="overflow-hidden rounded-3xl border border-border bg-surface">
           <div className="flex items-center justify-between border-b border-border bg-surface-muted/60 px-6 py-4">
             <h2 className="text-lg font-bold text-ink">Active papers</h2>
@@ -401,36 +575,58 @@ export default async function DashboardPage({
             </div>
           ) : (
             <ul className="divide-y divide-border">
-              {activePapers.map((paper) => (
-                <li
-                  key={paper.id}
-                  className="flex flex-col gap-1 px-6 py-4 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div>
-                    <p className="text-xs font-semibold text-ink-muted">
-                      {courseRes.data?.has_groups === false
-                        ? `Paper ${paper.code}`
-                        : `Group ${paper.group_number} · Paper ${paper.code}`}
-                      {paper.paper_type === "elective" ? " · Elective" : ""}
-                    </p>
-                    {courseRes.data ? (
-                      <Link
-                        href={`/courses/${courseRes.data.slug}/${paper.slug}`}
-                        className="text-base font-semibold text-ink hover:text-primary-text hover:underline"
-                      >
-                        {paper.title}
-                      </Link>
-                    ) : (
-                      <p className="text-base font-semibold text-ink">
-                        {paper.title}
+              {activePapers.map((paper) => {
+                const pStats = metrics.byPaper[paper.id];
+                const pct = pStats?.firstReadPct ?? 0;
+                const revPct = pStats?.revisedPct ?? 0;
+                return (
+                  <li key={paper.id} className="px-6 py-4 space-y-2.5">
+                    <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <p className="text-xs font-semibold text-ink-muted">
+                          {courseRes.data?.has_groups === false
+                            ? `Paper ${paper.code}`
+                            : `Group ${paper.group_number} · Paper ${paper.code}`}
+                          {paper.paper_type === "elective" ? " · Elective" : ""}
+                        </p>
+                        {courseRes.data ? (
+                          <Link
+                            href={`/courses/${courseRes.data.slug}/${paper.slug}`}
+                            className="text-base font-semibold text-ink hover:text-primary-text hover:underline"
+                          >
+                            {paper.title}
+                          </Link>
+                        ) : (
+                          <p className="text-base font-semibold text-ink">
+                            {paper.title}
+                          </p>
+                        )}
+                      </div>
+                      <p className="text-xs font-semibold text-ink-muted tabular-nums">
+                        {pStats?.completedCount ?? 0}/{paper.chapterCount} ch ·{" "}
+                        {pStats?.remainingHours ?? paper.effortHours} hrs left
                       </p>
-                    )}
-                  </div>
-                  <p className="text-xs font-semibold text-ink-muted tabular-nums">
-                    {paper.chapterCount} chapters · {paper.effortHours} hrs
-                  </p>
-                </li>
-              ))}
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-surface-muted">
+                        <div
+                          className="h-full rounded-full bg-primary transition-all duration-300"
+                          style={{ width: `${pct}%` }}
+                        />
+                        {revPct > 0 && (
+                          <div
+                            className="absolute inset-y-0 left-0 rounded-full bg-success transition-all duration-300"
+                            style={{ width: `${revPct}%` }}
+                          />
+                        )}
+                      </div>
+                      <span className="w-10 text-right text-xs font-semibold text-ink-muted tabular-nums">
+                        {pct}%
+                      </span>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>
