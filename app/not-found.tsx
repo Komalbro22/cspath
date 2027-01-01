@@ -13,8 +13,8 @@ export default function NotFound() {
           This checkpoint isn&apos;t on the path.
         </h1>
         <p className="text-sm leading-relaxed text-ink-muted sm:text-base">
-          The page you&apos;re looking for may have moved or doesn&apos;t exist
-          in this preview build.
+          The page you&apos;re looking for may have moved or is no longer
+          available.
         </p>
         <div className="pt-2">
           <Link

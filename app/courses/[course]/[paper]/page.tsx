@@ -8,7 +8,10 @@ import {
   DraftBanner,
   PageHeader,
 } from "@/components/ui/Primitives";
-import { getCachedPaperWithChapters } from "@/lib/supabase/publicCache";
+import {
+  getCachedContentCoverage,
+  getCachedPaperWithChapters,
+} from "@/lib/supabase/publicCache";
 
 type PageProps = {
   params: Promise<{ course: string; paper: string }>;
@@ -16,13 +19,19 @@ type PageProps = {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { course: courseSlug, paper: paperSlug } = await params;
-  const { course, paper } = await getCachedPaperWithChapters(courseSlug, paperSlug);
+  const [{ course, paper }, coverage] = await Promise.all([
+    getCachedPaperWithChapters(courseSlug, paperSlug),
+    getCachedContentCoverage(),
+  ]);
 
   if (!course || !paper) return { title: "Paper Chapters" };
+
+  const hasContent = coverage.paperIds.includes(paper.id);
 
   return {
     title: `${course.short_name} Paper ${paper.code}: ${paper.title}`,
     description: `Published chapters, lectures, and notes for ${paper.title}.`,
+    ...(hasContent ? {} : { robots: { index: false, follow: true } }),
   };
 }
 

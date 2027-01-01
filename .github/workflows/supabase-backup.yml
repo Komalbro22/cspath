@@ -1,0 +1,66 @@
+name: Supabase Database Backup
+
+on:
+  schedule:
+    # Weekly every Sunday at 02:00 UTC (07:30 IST)
+    - cron: "0 2 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    name: Dump & upload Postgres backup
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check secret is configured
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::error::SUPABASE_DB_URL secret is not set in GitHub Actions Secrets."
+            exit 1
+          fi
+
+      - name: Install PostgreSQL 17 client (matches Supabase Postgres)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq curl ca-certificates gnupg
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+
+      - name: Run pg_dump (schema + data, gzipped)
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          mkdir -p backups
+          STAMP=$(date -u +%Y%m%d_%H%M%S)
+          OUT="backups/cspath_db_${STAMP}.sql.gz"
+          pg_dump "$SUPABASE_DB_URL" \
+            --no-owner \
+            --no-privileges \
+            --clean \
+            --if-exists \
+            --schema=public \
+            --schema=private \
+            | gzip -9 > "$OUT"
+          SIZE=$(wc -c < "$OUT")
+          echo "Backup file: $OUT (${SIZE} bytes)"
+          if [ "$SIZE" -lt 1000 ]; then
+            echo "::error::Backup file is unexpectedly small (${SIZE} bytes)."
+            exit 1
+          fi
+
+      - name: Upload downloadable backup artifact (90 days retention)
+        uses: actions/upload-artifact@v4
+        with:
+          name: cspath-db-backup-${{ github.run_id }}
+          path: backups/*.sql.gz
+          retention-days: 90
+          if-no-files-found: error

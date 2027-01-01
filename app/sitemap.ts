@@ -1,13 +1,14 @@
 import type { MetadataRoute } from "next";
 import { siteConfig } from "@/lib/siteConfig";
+import { createPublicClient } from "@/lib/supabase/publicClient";
 import { hasSupabaseEnv } from "@/lib/supabase/config";
-import { createClient } from "@/lib/supabase/server";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 3600;
 
 /**
  * Intentionally excludes /login, /dashboard, /onboarding, /settings, /contribute,
- * and /admin (private / noindex).
+ * /admin (private / noindex), AND empty chapters/papers with no published rich content.
+ * Empty pages are automatically added back as soon as content is published.
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticRoutes: MetadataRoute.Sitemap = [
@@ -30,8 +31,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   if (!hasSupabaseEnv()) return staticRoutes;
 
   try {
-    const supabase = await createClient();
-    const [coursesRes, papersRes, chaptersRes, notesRes, questionsRes, formatsRes] =
+    const supabase = createPublicClient();
+    const [coursesRes, papersRes, chaptersRes, notesRes, questionsRes, formatsRes, lecturesRes] =
       await Promise.all([
         supabase
           .from("courses")
@@ -57,6 +58,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
           .from("chapter_formats")
           .select("chapter_id, updated_at")
           .eq("published", true),
+        supabase
+          .from("lectures")
+          .select("chapter_id, updated_at")
+          .eq("published", true)
+          .eq("hidden_by_report", false),
       ]);
 
     const courses = coursesRes.data ?? [];
@@ -65,6 +71,18 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const courseById = new Map(courses.map((c) => [c.id, c]));
     const paperById = new Map(papers.map((p) => [p.id, p]));
     const chapterById = new Map(chapters.map((ch) => [ch.id, ch]));
+
+    // Build sets of chapters & papers that actually have published rich content.
+    const chaptersWithContent = new Set<string>();
+    for (const sn of notesRes.error ? [] : (notesRes.data ?? [])) chaptersWithContent.add(sn.chapter_id);
+    for (const q of questionsRes.error ? [] : (questionsRes.data ?? [])) chaptersWithContent.add(q.chapter_id);
+    for (const f of formatsRes.error ? [] : (formatsRes.data ?? [])) chaptersWithContent.add(f.chapter_id);
+    for (const l of lecturesRes.error ? [] : (lecturesRes.data ?? [])) chaptersWithContent.add(l.chapter_id);
+
+    const papersWithContent = new Set<string>();
+    for (const ch of chapters) {
+      if (chaptersWithContent.has(ch.id)) papersWithContent.add(ch.paper_id);
+    }
 
     const entries: MetadataRoute.Sitemap = [...staticRoutes];
 
@@ -78,6 +96,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
 
     for (const p of papers) {
+      if (!papersWithContent.has(p.id)) continue;
       const c = courseById.get(p.course_id);
       if (!c) continue;
       entries.push({
@@ -89,6 +108,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
 
     for (const ch of chapters) {
+      if (!chaptersWithContent.has(ch.id)) continue;
       const p = paperById.get(ch.paper_id);
       const c = p ? courseById.get(p.course_id) : undefined;
       if (!p || !c) continue;
