@@ -412,3 +412,34 @@ export function buildTodaysTasks(
 export function isProgressStatus(value: string): value is ChapterProgressStatus {
   return (PROGRESS_STATUSES as readonly string[]).includes(value);
 }
+
+export interface RevisionDueCounts {
+  overdue: number;
+  dueToday: number;
+  total: number;
+}
+
+/**
+ * Counts revisions due today or overdue (India Standard Time) across completed chapters.
+ * Ignores not_started / learning rows even if a stale due date were present.
+ */
+export function getRevisionDueCounts(
+  progressByChapterId: Map<string, ProgressSnapshot>,
+  todayIST: string
+): RevisionDueCounts {
+  let overdue = 0;
+  let dueToday = 0;
+
+  for (const prog of progressByChapterId.values()) {
+    if (!prog.next_revision_due_at || !COMPLETED_STATUSES.has(prog.status)) {
+      continue;
+    }
+    if (prog.next_revision_due_at < todayIST) {
+      overdue += 1;
+    } else if (prog.next_revision_due_at === todayIST) {
+      dueToday += 1;
+    }
+  }
+
+  return { overdue, dueToday, total: overdue + dueToday };
+}

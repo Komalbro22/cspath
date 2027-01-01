@@ -28,6 +28,7 @@ import { getDaysUntilIST } from "@/lib/date";
 import {
   buildTodaysTasks,
   computeProgressMetrics,
+  getRevisionDueCounts,
   getTodayISTDateKey,
   PROGRESS_LABELS,
   type ProgressChapterInput,
@@ -177,6 +178,7 @@ export default async function DashboardPage({
   }
 
   const todayIST = getTodayISTDateKey();
+  const dueCounts = getRevisionDueCounts(progressMap, todayIST);
   const metrics = computeProgressMetrics(progressChapters, progressMap);
   const todaysTasks = buildTodaysTasks(progressChapters, progressMap, todayIST, 6);
 
@@ -292,6 +294,16 @@ export default async function DashboardPage({
               <Badge tone="accent">
                 {removedCount} removed {removedCount === 1 ? "paper" : "papers"} (kept)
               </Badge>
+            )}
+            {dueCounts.total > 0 && (
+              <a
+                href="#todays-tasks"
+                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-accent-soft px-3 py-1 text-xs font-semibold text-accent-text hover:underline tabular-nums"
+              >
+                <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
+                {dueCounts.total} {dueCounts.total === 1 ? "revision" : "revisions"} due
+                {dueCounts.overdue > 0 ? ` (${dueCounts.overdue} overdue)` : ""}
+              </a>
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -470,15 +482,30 @@ export default async function DashboardPage({
 
         {/* Today's tasks */}
         {todaysTasks.length > 0 && (
-          <section className="overflow-hidden rounded-3xl border border-border bg-surface">
-            <div className="flex items-center justify-between border-b border-border bg-surface-muted/60 px-6 py-4">
+          <section
+            id="todays-tasks"
+            className="scroll-mt-20 overflow-hidden rounded-3xl border border-border bg-surface"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-muted/60 px-6 py-4">
               <h2 className="flex items-center gap-2 text-lg font-bold text-ink">
                 <ListChecks className="h-5 w-5 text-primary-text" aria-hidden="true" />
                 Today&apos;s tasks
               </h2>
-              <span className="text-xs font-semibold text-ink-muted tabular-nums">
-                {todaysTasks.length} suggested
-              </span>
+              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold tabular-nums">
+                {dueCounts.overdue > 0 && (
+                  <span className="rounded-full bg-danger-soft px-2.5 py-0.5 text-danger">
+                    {dueCounts.overdue} overdue
+                  </span>
+                )}
+                {dueCounts.dueToday > 0 && (
+                  <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-accent-text">
+                    {dueCounts.dueToday} due today
+                  </span>
+                )}
+                <span className="text-ink-muted">
+                  {todaysTasks.length} suggested
+                </span>
+              </div>
             </div>
             <ul className="divide-y divide-border">
               {todaysTasks.map((task) => {
@@ -523,6 +550,11 @@ export default async function DashboardPage({
                 );
               })}
             </ul>
+            <p className="border-t border-border bg-surface-muted/35 px-6 py-2.5 text-[11px] text-ink-muted">
+              Reminders are currently in-app only (IST dates). Daily email
+              digests with an opt-out toggle will be added after custom SMTP
+              setup (max 1 email/day).
+            </p>
           </section>
         )}
 
