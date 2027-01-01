@@ -751,6 +751,64 @@ export type Database = {
         };
         Relationships: [];
       };
+      api_keys: {
+        Row: {
+          id: string;
+          name: string;
+          key_prefix: string;
+          key_hash: string;
+          scopes: string[];
+          revoked_at: string | null;
+          last_used_at: string | null;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          key_prefix: string;
+          key_hash: string;
+          scopes: string[];
+          revoked_at?: string | null;
+          last_used_at?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          name?: string;
+          scopes?: string[];
+          revoked_at?: string | null;
+          last_used_at?: string | null;
+        };
+        Relationships: [];
+      };
+      api_idempotency_keys: {
+        Row: {
+          api_key_id: string;
+          idempotency_key: string;
+          method: string;
+          path: string;
+          request_hash: string;
+          status_code: number;
+          response_body: Json;
+          created_at: string;
+        };
+        Insert: {
+          api_key_id: string;
+          idempotency_key: string;
+          method: string;
+          path: string;
+          request_hash: string;
+          status_code: number;
+          response_body: Json;
+          created_at?: string;
+        };
+        Update: {
+          status_code?: number;
+          response_body?: Json;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;

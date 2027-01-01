@@ -9,6 +9,7 @@ import {
   FileClock,
   Flag,
   History,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Users,
@@ -23,6 +24,7 @@ const LINKS = [
   { href: "/admin/users", label: "Users", icon: Users, exact: false },
   { href: "/admin/analytics", label: "Analytics", icon: BarChart3, exact: false },
   { href: "/admin/logs", label: "Audit Log", icon: History, exact: false },
+  { href: "/admin/api-keys", label: "API Keys", icon: KeyRound, exact: false },
   { href: "/admin/courses", label: "Courses", icon: BookOpen, exact: false },
   { href: "/admin/attempts", label: "Attempts", icon: CalendarDays, exact: false },
 ];
