@@ -12,6 +12,7 @@ import {
   KeyRound,
   LayoutDashboard,
   LogOut,
+  Newspaper,
   Users,
 } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
@@ -26,6 +27,7 @@ const LINKS = [
   { href: "/admin/logs", label: "Audit Log", icon: History, exact: false },
   { href: "/admin/api-keys", label: "API Keys", icon: KeyRound, exact: false },
   { href: "/admin/courses", label: "Courses", icon: BookOpen, exact: false },
+  { href: "/admin/updates", label: "Updates", icon: Newspaper, exact: false },
   { href: "/admin/attempts", label: "Attempts", icon: CalendarDays, exact: false },
 ];
 

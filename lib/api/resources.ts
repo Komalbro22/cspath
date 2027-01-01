@@ -2,6 +2,13 @@ import "server-only";
 import { isQuizDifficulty, normalizeQuizOptions } from "@/lib/quiz";
 import { sanitizeStudyHtml } from "@/lib/sanitizeStudyNote";
 import {
+  isUpdateCategory,
+  isUpdateCourseTag,
+  normalizeFaqItems,
+  normalizeInternalLinks,
+  normalizeKeyDates,
+} from "@/lib/updates";
+import {
   isValidHttpUrl,
   isUuid,
   parseTimestampToSeconds,
@@ -20,6 +27,7 @@ export const API_RESOURCES = [
   "questions",
   "quiz_questions",
   "lectures",
+  "updates",
 ] as const;
 
 export type ApiResource = (typeof API_RESOURCES)[number];
@@ -141,6 +149,7 @@ export async function listResource(
     questions: "id, chapter_id, source, attempt, sort_order, published, updated_at",
     quiz_questions: "id, chapter_id, difficulty, marks, source, sort_order, published, updated_at",
     lectures: "id, chapter_id, title, youtube_id, faculty, duration_minutes, start_seconds, end_seconds, sort_order, published, updated_at",
+    updates: "id, slug, title, summary, category, course_tag, source_name, source_url, status, published_at, updated_at",
   };
 
   const selectCols = params.includeBody ? "*" : slimSelects[resource];
@@ -153,18 +162,28 @@ export async function listResource(
     .range(from, to);
 
   if (params.published !== null) {
-    q = q.eq("published", params.published);
+    if (resource === "updates") {
+      q = q.eq("status" as never, params.published ? "published" : "draft");
+    } else {
+      q = q.eq("published", params.published);
+    }
   }
   if (resource === "chapters" && params.paperId && isUuid(params.paperId)) {
     q = q.eq("paper_id", params.paperId);
   }
-  if (resource !== "chapters" && params.chapterId && isUuid(params.chapterId)) {
+  if (resource !== "chapters" && resource !== "updates" && params.chapterId && isUuid(params.chapterId)) {
     q = q.eq("chapter_id" as never, params.chapterId);
   }
   if (params.search) {
     const safe = params.search.replace(/[,()%]/g, " ").trim();
     if (safe) {
-      if (resource === "chapters" || resource === "notes" || resource === "study_notes" || resource === "lectures") {
+      if (
+        resource === "chapters" ||
+        resource === "notes" ||
+        resource === "study_notes" ||
+        resource === "lectures" ||
+        resource === "updates"
+      ) {
         q = q.ilike("title", `%${safe}%`);
       } else if (resource === "questions" || resource === "quiz_questions") {
         q = q.ilike("question_html" as never, `%${safe}%`);
@@ -254,6 +273,79 @@ export async function createResource(
       chapterIdForRevalidate: data.id,
       auditTargetId: data.id,
       auditSummary: `Created chapter "${title}" (${published ? "published" : "draft"})`,
+    };
+  }
+
+  if (resource === "updates") {
+    const title = asStr(body.title);
+    const slug = slugify(asStr(body.slug) || title);
+    const summary = asStr(body.summary).slice(0, 360);
+    const quickAnswer = asStr(body.quick_answer).slice(0, 600);
+    const bodyHtml = sanitizeStudyHtml(asStr(body.body_html || body.raw_html));
+    const category = asStr(body.category);
+    const courseTag = asStr(body.course_tag || "all").toLowerCase();
+    const sourceName = asStr(body.source_name || "ICSI").slice(0, 120);
+    const sourceUrl = asStr(body.source_url);
+    const authorName = asStr(body.author_name || "CS Path Editorial").slice(0, 120);
+    const seoTitle = asStr(body.seo_title).slice(0, 75);
+    const seoDescription = asStr(body.seo_description).slice(0, 180);
+    const status = body.status === "published" ? "published" : "draft";
+    const imgUrl = asStr(body.featured_image_url);
+
+    if (title.length < 5 || title.length > 180) fields.title = "Title must be 5–180 characters.";
+    if (!slug) fields.slug = "Could not derive a valid slug.";
+    if (!bodyHtml) fields.body_html = "Article HTML body is required and must contain allowed tags.";
+    if (!isUpdateCategory(category)) {
+      fields.category =
+        "Must be one of: ICSI Announcements, Exam Dates, Registration & Forms, Results, Syllabus & Amendments, Student Guides.";
+    }
+    if (!isUpdateCourseTag(courseTag)) {
+      fields.course_tag = "Must be one of: all, cseet, executive, professional.";
+    }
+    if (!isValidHttpUrl(sourceUrl)) {
+      fields.source_url = "Official source URL (https://...) is mandatory.";
+    }
+    if (imgUrl && !isValidHttpUrl(imgUrl)) {
+      fields.featured_image_url = "Must be a valid http(s) URL.";
+    }
+    if (Object.keys(fields).length) return validationFail(fields);
+
+    const faq = normalizeFaqItems(body.faq);
+    const keyDates = normalizeKeyDates(body.key_dates);
+    const internalLinks = normalizeInternalLinks(body.internal_links);
+
+    const { data, error } = await admin
+      .from("updates")
+      .insert({
+        slug,
+        title,
+        summary,
+        quick_answer: quickAnswer,
+        body_html: bodyHtml,
+        category,
+        course_tag: courseTag,
+        source_name: sourceName || "ICSI",
+        source_url: sourceUrl,
+        author_name: authorName || "CS Path Editorial",
+        seo_title: seoTitle,
+        seo_description: seoDescription,
+        faq: faq as unknown as Database["public"]["Tables"]["updates"]["Insert"]["faq"],
+        key_dates: keyDates as unknown as Database["public"]["Tables"]["updates"]["Insert"]["key_dates"],
+        internal_links: internalLinks as unknown as Database["public"]["Tables"]["updates"]["Insert"]["internal_links"],
+        status,
+        published_at: status === "published" ? new Date().toISOString() : null,
+        featured_image_url: imgUrl || null,
+        created_by: actorUserId,
+      })
+      .select("*")
+      .single();
+
+    if (error) return dbFail(error);
+    return {
+      status: 201,
+      body: { resource, item: data },
+      auditTargetId: data.id,
+      auditSummary: `Created update "${title}" (${status})`,
     };
   }
 
@@ -470,6 +562,98 @@ export async function patchResource(
 ): Promise<ApiResult> {
   if (!isUuid(id)) return validationFail({ id: "Must be a valid UUID." });
   const fields: FieldErrors = {};
+
+  if (resource === "updates") {
+    const patch: Database["public"]["Tables"]["updates"]["Update"] = {};
+    if (body.title !== undefined) {
+      const t = asStr(body.title);
+      if (t.length < 5 || t.length > 180) fields.title = "Title must be 5–180 characters.";
+      else patch.title = t;
+    }
+    if (body.slug !== undefined) {
+      const s = slugify(asStr(body.slug));
+      if (!s) fields.slug = "Invalid slug.";
+      else patch.slug = s;
+    }
+    if (body.summary !== undefined) patch.summary = asStr(body.summary).slice(0, 360);
+    if (body.quick_answer !== undefined) patch.quick_answer = asStr(body.quick_answer).slice(0, 600);
+    if (body.body_html !== undefined || body.raw_html !== undefined) {
+      const cleaned = sanitizeStudyHtml(asStr(body.body_html ?? body.raw_html));
+      if (!cleaned) fields.body_html = "Cannot be empty after HTML sanitization.";
+      else patch.body_html = cleaned;
+    }
+    if (body.category !== undefined) {
+      const c = asStr(body.category);
+      if (!isUpdateCategory(c)) fields.category = "Invalid update category.";
+      else patch.category = c;
+    }
+    if (body.course_tag !== undefined) {
+      const ct = asStr(body.course_tag).toLowerCase();
+      if (!isUpdateCourseTag(ct)) fields.course_tag = "Must be all, cseet, executive, or professional.";
+      else patch.course_tag = ct;
+    }
+    if (body.source_name !== undefined) patch.source_name = asStr(body.source_name).slice(0, 120) || "ICSI";
+    if (body.source_url !== undefined) {
+      const u = asStr(body.source_url);
+      if (!isValidHttpUrl(u)) fields.source_url = "Must be a valid http(s) URL.";
+      else patch.source_url = u;
+    }
+    if (body.author_name !== undefined) patch.author_name = asStr(body.author_name).slice(0, 120);
+    if (body.seo_title !== undefined) patch.seo_title = asStr(body.seo_title).slice(0, 75);
+    if (body.seo_description !== undefined) patch.seo_description = asStr(body.seo_description).slice(0, 180);
+    if (body.faq !== undefined) {
+      patch.faq = normalizeFaqItems(body.faq) as unknown as Database["public"]["Tables"]["updates"]["Update"]["faq"];
+    }
+    if (body.key_dates !== undefined) {
+      patch.key_dates = normalizeKeyDates(body.key_dates) as unknown as Database["public"]["Tables"]["updates"]["Update"]["key_dates"];
+    }
+    if (body.internal_links !== undefined) {
+      patch.internal_links = normalizeInternalLinks(body.internal_links) as unknown as Database["public"]["Tables"]["updates"]["Update"]["internal_links"];
+    }
+    if (body.featured_image_url !== undefined) {
+      const img = asStr(body.featured_image_url);
+      if (img && !isValidHttpUrl(img)) fields.featured_image_url = "Must be a valid http(s) URL.";
+      else patch.featured_image_url = img || null;
+    }
+    if (body.status !== undefined) {
+      if (body.status !== "draft" && body.status !== "published") {
+        fields.status = "Must be draft or published.";
+      } else {
+        patch.status = body.status;
+      }
+    }
+    if (Object.keys(fields).length) return validationFail(fields);
+    if (Object.keys(patch).length === 0) return validationFail({ body: "No valid fields to update." });
+
+    const { data: current } = await admin
+      .from("updates")
+      .select("slug, status, published_at")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (!current) {
+      return { status: 404, body: { error: { code: "not_found", message: "Update not found." } } };
+    }
+
+    if (current.status === "published" && typeof patch.slug === "string" && current.slug !== patch.slug) {
+      await admin.from("update_slug_redirects").upsert(
+        { old_slug: current.slug, update_id: id },
+        { onConflict: "old_slug" }
+      );
+    }
+    if (patch.status === "published" && !current.published_at) {
+      patch.published_at = new Date().toISOString();
+    }
+
+    const { data, error } = await admin.from("updates").update(patch).eq("id", id).select("*").single();
+    if (error) return dbFail(error);
+    return {
+      status: 200,
+      body: { resource, item: data },
+      auditTargetId: data.id,
+      auditSummary: `Updated announcement "${data.title}"`,
+    };
+  }
 
   if (resource === "chapters") {
     const patch: Database["public"]["Tables"]["chapters"]["Update"] = {};

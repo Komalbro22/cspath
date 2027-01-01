@@ -29,6 +29,7 @@ const CONTENT_WRITER_PRESET: ApiScope[] = [
   "questions:write",
   "quiz_questions:write",
   "lectures:write",
+  "updates:write",
   "analytics:read",
 ];
 
@@ -39,6 +40,7 @@ const ANALYST_PRESET: ApiScope[] = [
   "questions:read",
   "quiz_questions:read",
   "lectures:read",
+  "updates:read",
   "analytics:read",
 ];
 
