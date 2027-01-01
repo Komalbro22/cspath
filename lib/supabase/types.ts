@@ -195,6 +195,27 @@ export type ChapterQuestionRow = {
   updated_at: string;
 };
 
+export type ChapterProgressStatus =
+  | "not_started"
+  | "learning"
+  | "done"
+  | "revised_once"
+  | "revised_twice"
+  | "revised_thrice";
+
+export type ChapterProgressRow = {
+  id: string;
+  user_id: string;
+  chapter_id: string;
+  status: ChapterProgressStatus;
+  first_completed_at: string | null;
+  last_revised_at: string | null;
+  next_revision_due_at: string | null;
+  revision_count: number;
+  created_at: string;
+  updated_at: string;
+};
+
 export type ChapterFormatRow = {
   id: string;
   chapter_id: string;
@@ -597,6 +618,30 @@ export type Database = {
           sort_order?: number;
           published?: boolean;
           updated_by?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      chapter_progress: {
+        Row: ChapterProgressRow;
+        Insert: {
+          id?: string;
+          user_id: string;
+          chapter_id: string;
+          status: ChapterProgressStatus;
+          first_completed_at?: string | null;
+          last_revised_at?: string | null;
+          next_revision_due_at?: string | null;
+          revision_count?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          status?: ChapterProgressStatus;
+          first_completed_at?: string | null;
+          last_revised_at?: string | null;
+          next_revision_due_at?: string | null;
+          revision_count?: number;
           updated_at?: string;
         };
         Relationships: [];
