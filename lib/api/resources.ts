@@ -25,6 +25,7 @@ export const API_RESOURCES = [
   "notes",
   "study_notes",
   "questions",
+  "formats",
   "quiz_questions",
   "lectures",
   "updates",
@@ -129,7 +130,9 @@ function dbFail(error: { code?: string; message: string }): ApiResult {
 /* ============================ TABLE RESOLVER ============================ */
 
 function tableName(resource: ApiResource) {
-  return resource === "questions" ? "chapter_questions" : resource;
+  if (resource === "questions") return "chapter_questions";
+  if (resource === "formats") return "chapter_formats";
+  return resource;
 }
 
 /* ============================ LIST ============================ */
@@ -147,6 +150,7 @@ export async function listResource(
     notes: "id, chapter_id, title, source_url, author, sort_order, published, updated_at",
     study_notes: "id, chapter_id, title, summary, published, updated_at",
     questions: "id, chapter_id, source, attempt, sort_order, published, updated_at",
+    formats: "id, chapter_id, title, summary, sort_order, published, updated_at",
     quiz_questions: "id, chapter_id, difficulty, marks, source, sort_order, published, updated_at",
     lectures: "id, chapter_id, title, youtube_id, faculty, duration_minutes, start_seconds, end_seconds, sort_order, published, updated_at",
     updates: "id, slug, title, summary, category, course_tag, source_name, source_url, status, published_at, updated_at",
@@ -181,6 +185,7 @@ export async function listResource(
         resource === "chapters" ||
         resource === "notes" ||
         resource === "study_notes" ||
+        resource === "formats" ||
         resource === "lectures" ||
         resource === "updates"
       ) {
@@ -492,6 +497,41 @@ export async function createResource(
     };
   }
 
+  if (resource === "formats") {
+    const title = asStr(body.title);
+    const summary = asStr(body.summary).slice(0, 320);
+    const rawHtml = asStr(body.raw_html || body.sanitized_html);
+    const sortOrder = asInt(body.sort_order) ?? 0;
+    const published = asBool(body.published) ?? false;
+
+    if (title.length < 3 || title.length > 160) fields.title = "Title must be 3–160 characters.";
+    const sanitized = rawHtml ? sanitizeStudyHtml(rawHtml) : "";
+    if (!sanitized) fields.raw_html = "Format HTML is required and must contain allowed tags.";
+    if (Object.keys(fields).length) return validationFail(fields);
+
+    const { data, error } = await admin
+      .from("chapter_formats")
+      .insert({
+        chapter_id: chapterId,
+        title,
+        summary,
+        sanitized_html: sanitized,
+        sort_order: sortOrder,
+        published,
+        updated_by: actorUserId,
+      })
+      .select("*")
+      .single();
+    if (error) return dbFail(error);
+    return {
+      status: 201,
+      body: { resource, item: data },
+      chapterIdForRevalidate: chapterId,
+      auditTargetId: data.id,
+      auditSummary: `Created format "${title}" (${published ? "published" : "draft"})`,
+    };
+  }
+
   // lectures
   const title = asStr(body.title);
   const youtubeInput = asStr(body.youtube_url || body.youtube_id);
@@ -789,6 +829,29 @@ export async function patchResource(
     if (error) return dbFail(error);
     if (!data) return { status: 404, body: { error: { code: "not_found", message: "Question not found." } } };
     return { status: 200, body: { resource, item: data }, chapterIdForRevalidate: data.chapter_id, auditTargetId: data.id, auditSummary: "Updated practice question" };
+  }
+
+  if (resource === "formats") {
+    const patch: Database["public"]["Tables"]["chapter_formats"]["Update"] = { updated_by: actorUserId };
+    if (body.title !== undefined) {
+      const t = asStr(body.title);
+      if (t.length < 3 || t.length > 160) fields.title = "Title must be 3–160 characters.";
+      else patch.title = t;
+    }
+    if (body.summary !== undefined) patch.summary = asStr(body.summary).slice(0, 320);
+    if (body.raw_html !== undefined || body.sanitized_html !== undefined) {
+      const cleaned = sanitizeStudyHtml(asStr(body.raw_html ?? body.sanitized_html));
+      if (!cleaned) fields.raw_html = "Cannot be empty after HTML sanitization.";
+      else patch.sanitized_html = cleaned;
+    }
+    if (body.sort_order !== undefined && asInt(body.sort_order) !== undefined) patch.sort_order = asInt(body.sort_order);
+    if (body.published !== undefined && asBool(body.published) !== undefined) patch.published = asBool(body.published);
+    if (Object.keys(fields).length) return validationFail(fields);
+
+    const { data, error } = await admin.from("chapter_formats").update(patch).eq("id", id).select("*").maybeSingle();
+    if (error) return dbFail(error);
+    if (!data) return { status: 404, body: { error: { code: "not_found", message: "Format not found." } } };
+    return { status: 200, body: { resource, item: data }, chapterIdForRevalidate: data.chapter_id, auditTargetId: data.id, auditSummary: `Updated format "${data.title}"` };
   }
 
   if (resource === "quiz_questions") {

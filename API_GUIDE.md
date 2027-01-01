@@ -1,168 +1,135 @@
-# CS Path Content Management API (`/api/v1`)
+# CS Path Content & Community Management API (`/api/v1`)
 
-Scoped, audited REST API for managing CS Path content without exposing `SUPABASE_SECRET_KEY` (the service-role key stays strictly server-side inside Vercel).
+Scoped, audited REST API built for **Muse AI** and automation — without ever exposing `SUPABASE_SECRET_KEY` (kept strictly server-side in Vercel).
 
-## 1. Authentication & Security
-- Issue keys from **`/admin/api-keys`** (admin-only).
-- Raw keys are prefixed `csp_live_...` and shown **once** at creation. Only the **SHA-256 hash** and a short display prefix are stored in `public.api_keys`.
-- Pass on every request via header:
-  ```http
-  Authorization: Bearer csp_live_<your-key>
-  ```
-- Every successful write (`POST` / `PATCH`) automatically:
-  1. Sanitizes HTML (`study_notes`, `questions`, `quiz_questions`).
-  2. Invalidates public caches and `sitemap.xml` (`revalidateTag("public-content")`).
-  3. Writes an audit entry to `public.admin_logs` showing the key name & prefix.
-- Revoking a key in `/admin/api-keys` immediately returns `401`.
+## 1. Quick Start for Muse AI
+1. Go to **`https://www.cspath.in/admin/api-keys`** (admin only).
+2. Click the **`Muse AI (Full Content + Mod)`** preset button (grants every content, updates, moderation, points, and role scope below — **except** `admin:*`, keeping `admin` SQL-only).
+3. Enter a name like `Muse AI`, click **Generate API key**, and copy the `csp_live_...` key (**shown once only** — DB stores only the SHA-256 hash).
+4. Send on every request:
+   ```http
+   Authorization: Bearer csp_live_<your-key>
+   ```
 
-### Available Scopes
+### Safety Guarantees
+- **Zero emails / PII** are returned by any `/api/v1/*` endpoint (display names only).
+- **`admin` role is locked** — `PATCH /api/v1/users/:id/role` can only assign `student`, `contributor`, `top_contributor`, or `moderator`.
+- **No self-approval** — API cannot approve a submission owned by the key creator.
+- **Every write** sanitizes HTML, invalidates public caches + RSS + `sitemap.xml`, and logs an audit entry in `public.admin_logs`.
+- **Optional `Idempotency-Key` header** (`8–128` chars) on all `POST` endpoints prevents duplicate creates/awards (`409` if same key is reused with a different payload).
+
+---
+
+## 2. All Available Scopes
 | Scope | Grants |
 | :--- | :--- |
-| `chapters:read` / `chapters:write` | Read / create & update chapters |
-| `notes:read` / `notes:write` | Read / create & update reference PDF/link notes |
-| `study_notes:read` / `study_notes:write` | Read / upsert & update HTML study notes |
-| `questions:read` / `questions:write` | Read / create & update descriptive practice questions |
-| `quiz_questions:read` / `quiz_questions:write` | Read / create & update 4-option MCQs |
-| `lectures:read` / `lectures:write` | Read / create & update YouTube lectures (incl. start/end clips) |
-| `analytics:read` | Read-only aggregate summary (zero emails / PII) |
-| `admin:*` | Full access to all endpoints above |
+| `courses:read` | List courses & papers (discover IDs/slugs) |
+| `chapters:read` / `chapters:write` | List, get, create & update chapters (saves 308 redirect on published slug change) |
+| `notes:read` / `notes:write` | Reference PDF / external link notes |
+| `study_notes:read` / `study_notes:write` | Formatted chapter study notes (`POST` upserts by `chapter_id`) |
+| `questions:read` / `questions:write` | Descriptive Q&A with hidden answers |
+| `formats:read` / `formats:write` | Drafting formats (`/formats`) |
+| `quiz_questions:read` / `quiz_questions:write` | 4-option MCQs (graded server-side) |
+| `lectures:read` / `lectures:write` | YouTube lectures (video ID only + optional start/end clips) |
+| `updates:read` / `updates:write` | Verified ICSI updates / blog (`source_url` mandatory, FAQ + Key Dates + Internal Links) |
+| `submissions:read` / `submissions:write` | Read community queue (no emails) & approve/reject (`approve` creates live lecture + awards points + syncs role) |
+| `reports:read` / `reports:write` | Read reported content (no emails) & resolve `keep`/`remove` (optional `helpful_report: true` awards `+5` pts; `remove` revokes abuse points) |
+| `contributors:read` / `contributors:write` | Read `/contributors` leaderboard & `contributor_points` ledger, and append ledger entries (`POST`) |
+| `roles:write` | Grant/revoke `student`, `contributor`, `top_contributor`, `moderator` (`admin` is SQL-only) |
+| `analytics:read` | Aggregate content, student, moderation, community & quiz stats (zero PII) |
+| `admin:*` | Full wildcard across all scopes above |
 
 *(Note: `<resource>:write` automatically implies `<resource>:read`.)*
 
 ---
 
-## 2. Common Query Parameters (`GET /api/v1/<resource>`)
-| Param | Default | Description |
-| :--- | :--- | :--- |
-| `search` | `""` | Case-insensitive substring match (`title`, or `question_html` for Qs/MCQs) |
-| `chapter_id` | — | Filter by chapter UUID (all resources except `chapters`) |
-| `paper_id` | — | Filter by paper UUID (`chapters` only) |
-| `published` | all | `true` or `false` |
-| `include_body` | `false` | Slim mode by default (omits heavy HTML/options); pass `include_body=true` or `slim=false` for full rows |
-| `page` | `1` | 1-indexed page number |
-| `page_size` | `25` | `1`–`100` |
+## 3. Complete Endpoint Map (`https://www.cspath.in/api/v1`)
+
+### Syllabus Discovery (Read-Only)
+- `GET /api/v1/courses` (`courses:read`)
+- `GET /api/v1/papers?course_id=<uuid>` (`courses:read`)
+
+### Content CRUD (`chapters`, `notes`, `study_notes`, `questions`, `formats`, `quiz_questions`, `lectures`, `updates`)
+- `GET /api/v1/:resource` — query params: `search`, `chapter_id`, `paper_id` (`chapters`), `published` (`true`/`false`), `include_body=true` (slim by default), `page`, `page_size` (1–100)
+- `POST /api/v1/:resource` — create (or upsert by `chapter_id` for `study_notes`); supports `Idempotency-Key`
+- `GET /api/v1/:resource/:id` — full single item by UUID
+- `PATCH /api/v1/:resource/:id` — partial update
+
+### Community Moderation, Points & Roles
+- `GET /api/v1/submissions?status=pending|approved|rejected|hidden|all&kind=lecture|pdf|link|all&flagged_spam=true&chapter_id=<uuid>` (`submissions:read`)
+- `POST /api/v1/submissions/:id/review` (`submissions:write`, supports `Idempotency-Key`)
+  - Body: `{ "decision": "approve" | "reject", "reason": "required on reject" }`
+  - Approving a `lecture` automatically publishes it with faculty credit + `"Suggested by <name>"`, awards ledger points (`+10` lecture / `+20` notes / `+5` first bonus), and promotes `student → contributor → top_contributor`.
+- `GET /api/v1/reports?status=open|resolved_kept|resolved_removed|all&kind=copyright|error|spam|other|all` (`reports:read`)
+- `POST /api/v1/reports/:id/resolve` (`reports:write`, supports `Idempotency-Key`)
+  - Body: `{ "resolution": "keep" | "remove", "note": "optional", "helpful_report": true|false }`
+- `GET /api/v1/contributors?period=all_time|month` (`contributors:read`) — Top 50 all-time / Top 10 this month (no emails!)
+- `GET /api/v1/contributor_points?user_id=<uuid>` (`contributors:read`) — append-only points ledger
+- `POST /api/v1/contributor_points` (`contributors:write`, supports `Idempotency-Key`)
+  - Body: `{ "user_id": "<uuid>", "points": 10, "reason": "helpful_correction", "ref_id": "optional-ref" }` (`-500..500`, non-zero)
+- `PATCH /api/v1/users/:id/role` (`roles:write`)
+  - Body: `{ "role": "student" | "contributor" | "top_contributor" | "moderator", "reason": "optional" }`
+
+### Aggregate Analytics
+- `GET /api/v1/analytics/summary` (`analytics:read`) — counts of courses, papers, chapters, notes, study_notes, questions, formats, quiz_questions, lectures, updates (published/draft), students, pending submissions & lecture suggestions, open reports, contributors with points, total points awarded, and quiz attempts.
 
 ---
 
-## 3. Idempotency (`POST` Requests)
-Send an optional header **`Idempotency-Key`** (`8–128` characters) on any `POST /api/v1/<resource>`:
-- **First request:** executes write, stores canonical request SHA-256 hash + status + JSON body in `public.api_idempotency_keys`.
-- **Exact retry (same key + same payload):** returns the saved response immediately with header `Idempotent-Replayed: true` (no duplicate created!).
-- **Conflicting retry (same key + different payload):** returns **`409 Conflict`** (`idempotency_conflict`).
-
----
-
-## 4. Endpoints & Field Reference
-
-Base URL: `https://www.cspath.in/api/v1`
-
-| Method | Path | Scope | Description |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/:resource` | `<resource>:read` | Paginated list (slim by default) |
-| `POST` | `/api/v1/:resource` | `<resource>:write` | Create (or upsert for `study_notes`); supports `Idempotency-Key` |
-| `GET` | `/api/v1/:resource/:id` | `<resource>:read` | Full single item by UUID |
-| `PATCH` | `/api/v1/:resource/:id` | `<resource>:write` | Partial update |
-| `GET` | `/api/v1/analytics/summary` | `analytics:read` | Aggregate counts only (zero PII) |
-
-### Resource Fields (`POST` / `PATCH`)
-
-1. **`chapters`**
-   - `paper_id` *(uuid, required on POST)*
-   - `title` *(string, 2–200, required on POST)*
-   - `slug` *(string, auto-generated from title if omitted; unique per paper; changing a published chapter's slug saves a 308 redirect!)*
-   - `effort_hours` *(number, 0.1–100, default `3`)*
-   - `weightage` *(number, 0–100, default `0`)*
-   - `sort_order` *(integer, default `0`)*
-   - `published` *(boolean, default `false`)*
-
-2. **`notes`** *(reference PDF / external links)*
-   - `chapter_id` *(uuid, required on POST)*
-   - `title` *(string, 2–200, required on POST)*
-   - `source_url` *(valid `http(s)` URL, required on POST)*
-   - `author` *(string, max 120, optional)*
-   - `sort_order` *(integer, default `0`)*
-   - `published` *(boolean, default `false`)*
-
-3. **`study_notes`** *(1 per chapter — `POST` upserts by `chapter_id`)*
-   - `chapter_id` *(uuid, required on POST)*
-   - `title` *(string, 3–160, required on POST)*
-   - `summary` *(string, max 320, optional)*
-   - `raw_html` *(string, sanitized server-side into `sanitized_html`; scripts/iframes/handlers stripped, safe SVG/callouts/tables preserved)*
-   - `published` *(boolean, default `false`)*
-
-4. **`questions`** *(descriptive Q&A with hidden answers)*
-   - `chapter_id` *(uuid, required on POST)*
-   - `question_html` *(string, sanitized, required on POST)*
-   - `answer_html` *(string, sanitized, required on POST)*
-   - `source` *(string, max 120, optional)*
-   - `attempt` *(string, max 60, optional)*
-   - `sort_order` *(integer, default `0`)*
-   - `published` *(boolean, default `false`)*
-
-5. **`quiz_questions`** *(4-option MCQs graded server-side)*
-   - `chapter_id` *(uuid, required on POST)*
-   - `question_html` *(string, sanitized, required on POST)*
-   - `options` *(`[string, string, string, string]` — 4 non-empty strings, required on POST)*
-   - `correct_index` *(integer `0`–`3`, required on POST)*
-   - `explanation_html` *(string, sanitized, optional)*
-   - `difficulty` *(`"easy" | "medium" | "hard"`, default `"medium"`)*
-   - `marks` *(integer `1`–`5`, default `1`)*
-   - `source` *(string, max 120, optional)*
-   - `sort_order` *(integer, default `0`)*
-   - `published` *(boolean, default `false`)*
-
-6. **`lectures`** *(YouTube videos with optional start/end clips)*
-   - `chapter_id` *(uuid, required on POST)*
-   - `title` *(string, 2–200, required on POST)*
-   - `youtube_url` *(or `youtube_id` — any YouTube URL or 11-char ID, required on POST)*
-   - `faculty` *(string, max 120, optional)*
-   - `start_seconds` / `start_time` *(number seconds OR `"HH:MM:SS"` / `"MM:SS"`, optional)*
-   - `end_seconds` / `end_time` *(number seconds OR `"HH:MM:SS"` / `"MM:SS"`, optional; must be > start)*
-   - `duration_minutes` *(integer, auto-calculated when both start & end are given)*
-   - `sort_order` *(integer, default `0`)*
-   - `published` *(boolean, default `false`)*
-
----
-
-## 5. Error Format (Field-Level Validation)
+## 4. Field-Level Error Format
 ```json
 {
   "error": {
     "code": "validation_error",
     "message": "Validation failed.",
     "fields": {
-      "options": "Exactly 4 non-empty option strings are required.",
-      "correct_index": "Must be an integer from 0 to 3."
+      "source_url": "Official source URL (https://...) is mandatory."
     }
   }
 }
 ```
-Common status codes: `200`, `201`, `400` (malformed JSON / bad idempotency header), `401` (missing/revoked key), `403` (missing scope), `404` (not found), `409` (duplicate unique / idempotency payload conflict), `422` (field validation), `503` (migration not run yet).
+Common statuses: `200`, `201`, `400`, `401`, `403`, `404`, `409` (unique or idempotency conflict), `422` (field validation), `500`, `503`.
 
 ---
 
-## 6. Quick `curl` Examples
+## 5. Quick `curl` Examples for Muse AI
 ```bash
-# 1. Read-only analytics summary
+# 1. Analytics snapshot
 curl -H "Authorization: Bearer $CSPATH_API_KEY" \
   "https://www.cspath.in/api/v1/analytics/summary"
 
-# 2. List chapters (slim)
-curl -H "Authorization: Bearer $CSPATH_API_KEY" \
-  "https://www.cspath.in/api/v1/chapters?search=drafting&page_size=10"
-
-# 3. Create a quiz MCQ with Idempotency-Key
-curl -X POST "https://www.cspath.in/api/v1/quiz_questions" \
+# 2. Publish a verified ICSI update (see UPDATES_GUIDE.md for SEO rules)
+curl -X POST "https://www.cspath.in/api/v1/updates" \
   -H "Authorization: Bearer $CSPATH_API_KEY" \
   -H "Content-Type: application/json" \
-  -H "Idempotency-Key: drafting-ch1-mcq-001" \
+  -H "Idempotency-Key: icsi-update-2027-001" \
   -d '{
-    "chapter_id": "<CHAPTER_UUID>",
-    "question_html": "What is a deed?",
-    "options": ["Oral promise", "Formal executed document", "Memo", "Notice"],
-    "correct_index": 1,
-    "difficulty": "easy",
-    "marks": 1,
-    "published": false
+    "title": "ICSI CSEET June 2027 Exam Dates Announced — Registration, Last Date",
+    "category": "Exam Dates",
+    "course_tag": "cseet",
+    "source_name": "ICSI Notification",
+    "source_url": "https://www.icsi.edu/",
+    "quick_answer": "ICSI announced the June 2027 CSEET exam dates...",
+    "body_html": "<h2>What ICSI Announced</h2><p>...</p>",
+    "key_dates": [{"label": "Last date", "date": "15 April 2027"}],
+    "faq": [{"q": "Who can apply?", "a": "Class 12 passed or appearing students."}],
+    "status": "draft"
   }'
+
+# 3. Approve a student lecture suggestion (publishes lecture + awards +10/+5 pts)
+curl -X POST "https://www.cspath.in/api/v1/submissions/<SUBMISSION_UUID>/review" \
+  -H "Authorization: Bearer $CSPATH_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "decision": "approve" }'
+
+# 4. Resolve a copyright report & reward helpful reporter
+curl -X POST "https://www.cspath.in/api/v1/reports/<REPORT_UUID>/resolve" \
+  -H "Authorization: Bearer $CSPATH_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "resolution": "remove", "note": "Confirmed duplicate", "helpful_report": true }'
+
+# 5. Grant moderator role to a trusted top contributor
+curl -X PATCH "https://www.cspath.in/api/v1/users/<USER_UUID>/role" \
+  -H "Authorization: Bearer $CSPATH_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "role": "moderator", "reason": "Consistent quality reviews" }'
 ```

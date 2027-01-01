@@ -35,6 +35,9 @@ export function revalidateContentCaches(chapterId?: string) {
   revalidatePath("/questions");
   revalidatePath("/updates");
   revalidatePath("/updates/rss.xml");
+  revalidatePath("/contributors");
+  revalidatePath("/admin/submissions");
+  revalidatePath("/admin/reports");
   revalidatePath("/sitemap.xml");
   if (chapterId) {
     revalidatePath(`/admin/chapters/${chapterId}`);

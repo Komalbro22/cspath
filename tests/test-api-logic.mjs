@@ -42,6 +42,13 @@ test("hasScope enforces exact, write-implies-read, and admin:* wildcard rules", 
   assert.equal(hasScope(["analytics:read"], "notes:read"), false);
   assert.equal(hasScope(["updates:write"], "updates:read"), true);
   assert.equal(hasScope(["updates:read"], "updates:write"), false);
+  assert.equal(hasScope(["formats:write"], "formats:read"), true);
+  assert.equal(hasScope(["submissions:write"], "submissions:read"), true);
+  assert.equal(hasScope(["submissions:read"], "submissions:write"), false);
+  assert.equal(hasScope(["reports:write"], "reports:read"), true);
+  assert.equal(hasScope(["contributors:write"], "contributors:read"), true);
+  assert.equal(hasScope(["roles:write"], "admin:*"), false);
+  assert.equal(hasScope(["courses:read"], "courses:read"), true);
   assert.equal(hasScope(["admin:*"], "quiz_questions:write"), true);
   assert.equal(hasScope(["admin:*"], "analytics:read"), true);
 });

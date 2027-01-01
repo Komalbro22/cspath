@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 
 export const API_SCOPES = [
+  "courses:read",
   "chapters:read",
   "chapters:write",
   "notes:read",
@@ -9,12 +10,21 @@ export const API_SCOPES = [
   "study_notes:write",
   "questions:read",
   "questions:write",
+  "formats:read",
+  "formats:write",
   "quiz_questions:read",
   "quiz_questions:write",
   "lectures:read",
   "lectures:write",
   "updates:read",
   "updates:write",
+  "submissions:read",
+  "submissions:write",
+  "reports:read",
+  "reports:write",
+  "contributors:read",
+  "contributors:write",
+  "roles:write",
   "analytics:read",
   "admin:*",
 ] as const;

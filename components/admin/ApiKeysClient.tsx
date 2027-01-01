@@ -21,12 +21,30 @@ export interface AdminApiKeySummary {
   created_at: string;
 }
 
-const CONTENT_WRITER_PRESET: ApiScope[] = [
-  "chapters:read",
+const MUSE_FULL_PRESET: ApiScope[] = [
+  "courses:read",
   "chapters:write",
   "notes:write",
   "study_notes:write",
   "questions:write",
+  "formats:write",
+  "quiz_questions:write",
+  "lectures:write",
+  "updates:write",
+  "submissions:write",
+  "reports:write",
+  "contributors:write",
+  "roles:write",
+  "analytics:read",
+];
+
+const CONTENT_WRITER_PRESET: ApiScope[] = [
+  "courses:read",
+  "chapters:write",
+  "notes:write",
+  "study_notes:write",
+  "questions:write",
+  "formats:write",
   "quiz_questions:write",
   "lectures:write",
   "updates:write",
@@ -34,13 +52,18 @@ const CONTENT_WRITER_PRESET: ApiScope[] = [
 ];
 
 const ANALYST_PRESET: ApiScope[] = [
+  "courses:read",
   "chapters:read",
   "notes:read",
   "study_notes:read",
   "questions:read",
+  "formats:read",
   "quiz_questions:read",
   "lectures:read",
   "updates:read",
+  "submissions:read",
+  "reports:read",
+  "contributors:read",
   "analytics:read",
 ];
 
@@ -159,6 +182,13 @@ export function ApiKeysClient({
               Create scoped API key
             </h2>
             <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setSelectedScopes(MUSE_FULL_PRESET)}
+                className="rounded-full border border-primary/40 bg-primary-soft px-3 py-1 text-xs font-semibold text-primary-text hover:opacity-90 cursor-pointer"
+              >
+                Muse AI (Full Content + Mod)
+              </button>
               <button
                 type="button"
                 onClick={() => setSelectedScopes(CONTENT_WRITER_PRESET)}
