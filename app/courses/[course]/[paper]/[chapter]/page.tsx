@@ -17,6 +17,7 @@ import {
 import { ChapterTabsShell } from "@/components/ChapterTabsShell";
 import { ChapterProgressControl } from "@/components/ChapterProgressControl";
 import { ReportButton } from "@/components/ReportButton";
+import { RelatedUpdatesBox } from "@/components/RelatedUpdatesBox";
 import { formatBytes } from "@/lib/format";
 import { type ChapterProgressStatus } from "@/lib/progress";
 import { getAuthContext } from "@/lib/supabase/queries";
@@ -498,6 +499,8 @@ export default async function ChapterOverviewPage({ params }: PageProps) {
             </ul>
           )}
         </section>
+
+        <RelatedUpdatesBox courseSlug={ctx.course.slug} />
       </div>
     </ChapterTabsShell>
   );

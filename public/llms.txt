@@ -1,0 +1,25 @@
+# CS Path
+
+> Free, independent study hub for Indian Company Secretary (CS) students preparing for CSEET, CS Executive, and CS Professional exams. Not affiliated with ICSI.
+
+CS Path organizes official ICSI syllabus structure, curated YouTube lectures, concise printable study notes, descriptive practice questions, interactive MCQ quizzes with a mistake notebook, spaced-revision progress tracking, and verified ICSI announcements.
+
+## Key Sections
+- [Courses & Syllabus](https://www.cspath.in/courses): Complete paper and chapter directory for CSEET (Restructured), Executive (Syllabus 2022), and Professional (Syllabus 2022).
+- [Study Notes](https://www.cspath.in/notes): Concise, A4-printable chapter study notes with callouts, tables, and diagrams.
+- [Practice Questions](https://www.cspath.in/questions): Past-paper and book-based questions with expandable model answers.
+- [ICSI Updates & Announcements](https://www.cspath.in/updates): Verified exam dates, registration & form deadlines, results, syllabus amendments, and student guides. Every update cites its official ICSI source URL.
+- [Updates RSS Feed](https://www.cspath.in/updates/rss.xml): Chronological RSS 2.0 feed of published updates.
+- [Sitemap](https://www.cspath.in/sitemap.xml): Full index of published content pages.
+
+## Update Editorial Standards
+- All updates in `/updates` are verified against official ICSI announcements and include a mandatory `source_url`.
+- Articles start with a concise "Quick answer" summary and a "Key dates" table when applicable.
+- Rumours or unverified exam claims are never published.
+- When ICSI extends a deadline, the original article is updated in place with an updated timestamp rather than duplicated.
+
+## Contact
+- Email: contact@cspath.in
+- About: https://www.cspath.in/about
+- Privacy: https://www.cspath.in/privacy
+- Terms: https://www.cspath.in/terms
