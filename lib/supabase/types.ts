@@ -429,6 +429,10 @@ export type Database = {
           duration_minutes?: number | null;
           start_seconds?: number | null;
           end_seconds?: number | null;
+          suggested_by_user_id?: string | null;
+          suggested_by_name?: string | null;
+          hidden_by_report?: boolean;
+          auto_hide_disabled?: boolean;
           sort_order?: number;
           published?: boolean;
           created_at?: string;
@@ -442,6 +446,8 @@ export type Database = {
           duration_minutes?: number | null;
           start_seconds?: number | null;
           end_seconds?: number | null;
+          hidden_by_report?: boolean;
+          auto_hide_disabled?: boolean;
           sort_order?: number;
           published?: boolean;
           updated_at?: string;
@@ -466,6 +472,8 @@ export type Database = {
           title?: string;
           source_url?: string;
           author?: string;
+          hidden_by_report?: boolean;
+          auto_hide_disabled?: boolean;
           sort_order?: number;
           published?: boolean;
           updated_at?: string;
@@ -478,6 +486,7 @@ export type Database = {
           id: string;
           full_name?: string;
           role?: UserRole;
+          early_access?: boolean;
           course_id?: string | null;
           attempt_id?: string | null;
           daily_hours?: number | null;
@@ -487,6 +496,8 @@ export type Database = {
         };
         Update: {
           full_name?: string;
+          role?: UserRole;
+          early_access?: boolean;
           updated_at?: string;
         };
         Relationships: [];
@@ -570,7 +581,11 @@ export type Database = {
         };
         Update: {
           status?: SubmissionStatus;
+          auto_hide_disabled?: boolean;
+          created_lecture_id?: string | null;
           rejection_reason?: string | null;
+          reviewed_by?: string | null;
+          reviewed_at?: string | null;
         };
         Relationships: [];
       };
@@ -587,6 +602,8 @@ export type Database = {
         Update: {
           status?: ReportStatus;
           resolution_note?: string | null;
+          resolved_by?: string | null;
+          resolved_at?: string | null;
         };
         Relationships: [];
       };
@@ -908,6 +925,28 @@ export type Database = {
         };
         Update: {
           update_id?: string;
+        };
+        Relationships: [];
+      };
+      contributor_points: {
+        Row: {
+          id: string;
+          user_id: string;
+          points: number;
+          reason: string;
+          ref_id: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          points: number;
+          reason: string;
+          ref_id?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          reason?: string;
         };
         Relationships: [];
       };
