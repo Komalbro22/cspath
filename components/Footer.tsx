@@ -104,6 +104,14 @@ export function Footer() {
               </li>
               <li>
                 <Link
+                  href="/contributors"
+                  className="text-ink hover:text-primary-text transition-colors"
+                >
+                  Top contributors
+                </Link>
+              </li>
+              <li>
+                <Link
                   href="/about"
                   className="text-ink hover:text-primary-text transition-colors"
                 >

@@ -25,7 +25,7 @@ export interface ChapterOption {
 
 export interface MySubmissionItem {
   id: string;
-  kind: "pdf" | "link";
+  kind: "pdf" | "link" | "lecture";
   title: string;
   chapter_title: string;
   paper_code: string;

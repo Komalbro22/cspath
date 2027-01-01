@@ -1,4 +1,9 @@
-export type UserRole = "student" | "admin";
+export type UserRole =
+  | "student"
+  | "contributor"
+  | "top_contributor"
+  | "moderator"
+  | "admin";
 export type PaperType = "compulsory" | "elective";
 export type StudentPaperStatus = "active" | "removed";
 export type RemovalReason = "exempted" | "already_cleared" | "studying_later";
@@ -81,6 +86,8 @@ export type LectureRow = {
   start_seconds?: number | null;
   end_seconds?: number | null;
   hidden_by_report?: boolean;
+  suggested_by_user_id?: string | null;
+  suggested_by_name?: string | null;
   sort_order: number;
   published: boolean;
   created_at: string;
@@ -108,6 +115,7 @@ export type ProfileRow = {
   attempt_id: string | null;
   daily_hours: number | null;
   onboarding_completed: boolean;
+  early_access?: boolean;
   is_blocked?: boolean;
   blocked_at?: string | null;
   blocked_reason?: string | null;
@@ -116,7 +124,7 @@ export type ProfileRow = {
   updated_at: string;
 };
 
-export type SubmissionKind = "pdf" | "link";
+export type SubmissionKind = "pdf" | "link" | "lecture";
 export type SubmissionStatus = "pending" | "approved" | "rejected" | "hidden";
 export type ReportItemType = "note" | "lecture" | "submission";
 export type ReportKind = "copyright" | "error" | "spam" | "other";
@@ -132,6 +140,12 @@ export type SubmissionRow = {
   file_path: string | null;
   original_filename: string | null;
   file_size_bytes: number | null;
+  youtube_id?: string | null;
+  faculty_name?: string;
+  reason_note?: string;
+  attempt_tag?: string;
+  flagged_spam?: boolean;
+  created_lecture_id?: string | null;
   ownership_confirmed: boolean;
   source_attribution: string;
   status: SubmissionStatus;
@@ -873,6 +887,14 @@ export type Database = {
         };
         Returns: undefined;
       };
+      admin_set_user_role: {
+        Args: {
+          p_user_id: string;
+          p_new_role: string;
+          p_reason?: string;
+        };
+        Returns: undefined;
+      };
       admin_get_analytics: {
         Args: {
           p_from?: string | null;
@@ -898,6 +920,17 @@ export type Database = {
           p_original_filename?: string | null;
           p_ownership_confirmed?: boolean;
           p_source_attribution?: string;
+        };
+        Returns: string;
+      };
+      submit_lecture_suggestion: {
+        Args: {
+          p_chapter_id: string;
+          p_youtube_id: string;
+          p_title: string;
+          p_faculty_name: string;
+          p_reason_note?: string;
+          p_attempt_tag?: string;
         };
         Returns: string;
       };
@@ -956,8 +989,27 @@ export type Database = {
           p_report_id: string;
           p_resolution: string;
           p_note?: string;
+          p_helpful_report?: boolean;
         };
         Returns: undefined;
+      };
+      get_contributors_leaderboard: {
+        Args: {
+          p_period?: string;
+        };
+        Returns: {
+          rank: number;
+          user_id: string;
+          display_name: string;
+          points: number;
+          approved_count: number;
+          badge: string;
+          role: string;
+        }[];
+      };
+      get_my_contributor_stats: {
+        Args: Record<string, never>;
+        Returns: Json;
       };
       admin_list_orphan_submission_files: {
         Args: {

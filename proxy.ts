@@ -85,8 +85,17 @@ export async function proxy(request: NextRequest) {
         .eq("id", user.id)
         .maybeSingle();
 
+      const isModAllowedPath =
+        pathname === "/admin/submissions" ||
+        pathname.startsWith("/admin/submissions/") ||
+        pathname === "/admin/reports" ||
+        pathname.startsWith("/admin/reports/");
+
       let allowed = Boolean(
-        profile && profile.role === "admin" && !profile.is_blocked
+        profile &&
+          !profile.is_blocked &&
+          (profile.role === "admin" ||
+            (profile.role === "moderator" && isModAllowedPath))
       );
       if (profErr) {
         const { data: fallback } = await supabase
@@ -94,13 +103,23 @@ export async function proxy(request: NextRequest) {
           .select("role")
           .eq("id", user.id)
           .maybeSingle();
-        allowed = Boolean(fallback && fallback.role === "admin");
+        allowed = Boolean(
+          fallback &&
+            (fallback.role === "admin" ||
+              (fallback.role === "moderator" && isModAllowedPath))
+        );
       }
 
       if (!allowed) {
         const dashUrl = request.nextUrl.clone();
-        dashUrl.pathname = "/dashboard";
-        dashUrl.search = "?denied=admin";
+        dashUrl.pathname =
+          profile?.role === "moderator" && !profile.is_blocked
+            ? "/admin/submissions"
+            : "/dashboard";
+        dashUrl.search =
+          profile?.role === "moderator" && !profile.is_blocked
+            ? ""
+            : "?denied=admin";
         return NextResponse.redirect(dashUrl);
       }
     }

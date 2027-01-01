@@ -18,6 +18,8 @@ import {
   DraftBanner,
   PageHeader,
 } from "@/components/ui/Primitives";
+import { ContributorBadge, RoleBadge } from "@/components/ContributorBadge";
+import { formatISTDate } from "@/lib/date";
 import { createClient } from "@/lib/supabase/server";
 import { getAuthContext } from "@/lib/supabase/queries";
 import {
@@ -63,7 +65,7 @@ export default async function DashboardPage({
     () => undefined
   );
 
-  const [courseRes, attemptRes, studentPapersRes, unpublishedElectivesRes] =
+  const [courseRes, attemptRes, studentPapersRes, unpublishedElectivesRes, contribStatsRes, mySubsRes] =
     await Promise.all([
       ctx.profile.course_id
         ? supabase
@@ -84,7 +86,25 @@ export default async function DashboardPage({
         .select("paper_id, status, removed_reason")
         .eq("user_id", ctx.user.id),
       supabase.rpc("get_my_unpublished_elective_slots"),
+      supabase.rpc("get_my_contributor_stats"),
+      supabase
+        .from("submissions")
+        .select("id, title, kind, status, rejection_reason, created_at")
+        .eq("user_id", ctx.user.id)
+        .order("created_at", { ascending: false })
+        .limit(8),
     ]);
+
+  const contribStats =
+    !contribStatsRes.error && contribStatsRes.data
+      ? (contribStatsRes.data as {
+          points?: number;
+          approved_count?: number;
+          rank?: number | null;
+          badge?: string;
+        })
+      : { points: 0, approved_count: 0, rank: null, badge: "none" };
+  const mySubmissions = mySubsRes.error ? [] : (mySubsRes.data ?? []);
 
   const allStudentPapers = studentPapersRes.data ?? [];
   const activePaperIds = allStudentPapers
@@ -591,6 +611,97 @@ export default async function DashboardPage({
             </div>
           </div>
         )}
+
+        {/* My contributions & rank */}
+        <section className="overflow-hidden rounded-3xl border border-border bg-surface">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface-muted/60 px-6 py-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-lg font-bold text-ink">My contributions</h2>
+              <ContributorBadge badge={contribStats.badge ?? "none"} />
+              <RoleBadge role={ctx.profile.role} />
+            </div>
+            <Link
+              href="/contributors"
+              className="text-xs font-semibold text-primary-text hover:underline"
+            >
+              View leaderboard →
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-3 divide-x divide-border border-b border-border text-center">
+            <div className="p-4">
+              <p className="text-xs text-ink-muted">Points</p>
+              <p className="font-display text-2xl font-bold text-primary-text tabular-nums">
+                {Number(contribStats.points ?? 0)}
+              </p>
+            </div>
+            <div className="p-4">
+              <p className="text-xs text-ink-muted">Rank</p>
+              <p className="font-display text-2xl font-bold text-ink tabular-nums">
+                {contribStats.rank ? `#${contribStats.rank}` : "—"}
+              </p>
+            </div>
+            <div className="p-4">
+              <p className="text-xs text-ink-muted">Approved</p>
+              <p className="font-display text-2xl font-bold text-ink tabular-nums">
+                {Number(contribStats.approved_count ?? 0)}
+              </p>
+            </div>
+          </div>
+
+          {mySubmissions.length === 0 ? (
+            <div className="flex flex-col gap-3 px-6 py-6 text-sm text-ink-muted sm:flex-row sm:items-center sm:justify-between">
+              <p>
+                No submissions yet. Suggest a helpful YouTube lecture on any
+                chapter page or share notes to earn points and badges.
+              </p>
+              <Link
+                href="/contribute"
+                className="inline-flex h-9 shrink-0 items-center justify-center rounded-xl bg-primary px-4 text-xs font-semibold text-white hover:bg-primary-hover"
+              >
+                Contribute now
+              </Link>
+            </div>
+          ) : (
+            <ul className="divide-y divide-border">
+              {mySubmissions.map((sub) => (
+                <li key={sub.id} className="px-6 py-3.5 space-y-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                      <span className="rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-bold uppercase text-ink-muted">
+                        {sub.kind}
+                      </span>
+                      <p className="truncate text-sm font-semibold text-ink">
+                        {sub.title}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0 text-xs">
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 font-semibold capitalize ${
+                          sub.status === "approved"
+                            ? "bg-success-soft text-success-text"
+                            : sub.status === "rejected" || sub.status === "hidden"
+                              ? "bg-danger-soft text-danger"
+                              : "bg-accent-soft text-accent-text"
+                        }`}
+                      >
+                        {sub.status}
+                      </span>
+                      <span className="text-ink-muted tabular-nums">
+                        {formatISTDate(sub.created_at)}
+                      </span>
+                    </div>
+                  </div>
+                  {sub.status === "rejected" && sub.rejection_reason && (
+                    <p className="text-xs text-danger">
+                      Reason: {sub.rejection_reason}
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
 
         {/* Active papers with per-paper effort-weighted progress bars */}
         <section className="overflow-hidden rounded-3xl border border-border bg-surface">

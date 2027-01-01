@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Search, Users } from "lucide-react";
 import { Breadcrumbs } from "@/components/admin/AdminPrimitives";
+import { RoleBadge } from "@/components/ContributorBadge";
+import type { AppRole } from "@/lib/contributions";
 import { createClient } from "@/lib/supabase/server";
 import { formatISTDate, formatISTDateTime } from "@/lib/date";
 
@@ -8,7 +10,7 @@ type UserListItem = {
   id: string;
   full_name: string;
   email: string;
-  role: "student" | "admin";
+  role: AppRole;
   onboarding_completed: boolean;
   is_blocked: boolean;
   blocked_at: string | null;
@@ -33,6 +35,9 @@ const FILTERS = [
   { key: "onboarded", label: "Onboarded" },
   { key: "not_onboarded", label: "Pending setup" },
   { key: "blocked", label: "Suspended" },
+  { key: "contributors", label: "Contributors" },
+  { key: "top_contributors", label: "Top Contributors" },
+  { key: "moderators", label: "Moderators" },
   { key: "admins", label: "Admins" },
 ];
 
@@ -87,8 +92,8 @@ export default async function AdminUsersPage({
       <div className="space-y-1">
         <h1 className="text-3xl font-bold text-ink">Users</h1>
         <p className="text-sm text-ink-muted">
-          Emails are visible to admins only. Passwords and role editing are
-          never exposed here.
+          Emails are visible to admins only. Grant or revoke contributor and
+          moderator roles on each user&apos;s detail page (logged in Audit Log).
         </p>
       </div>
 
@@ -227,10 +232,8 @@ export default async function AdminUsersPage({
                         <span className="inline-flex rounded-full bg-danger-soft px-2.5 py-0.5 text-xs font-semibold text-danger">
                           Suspended
                         </span>
-                      ) : u.role === "admin" ? (
-                        <span className="inline-flex rounded-full bg-primary-soft px-2.5 py-0.5 text-xs font-semibold text-primary-text">
-                          Admin
-                        </span>
+                      ) : u.role !== "student" ? (
+                        <RoleBadge role={u.role} />
                       ) : u.onboarding_completed ? (
                         <span className="inline-flex rounded-full bg-success-soft px-2.5 py-0.5 text-xs font-semibold text-success-text">
                           Active

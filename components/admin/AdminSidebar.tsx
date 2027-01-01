@@ -18,19 +18,20 @@ import { BrandMark } from "@/components/BrandMark";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
 const LINKS = [
-  { href: "/admin", label: "Overview", icon: LayoutDashboard, exact: true },
-  { href: "/admin/submissions", label: "Submissions", icon: FileClock, exact: false },
-  { href: "/admin/reports", label: "Reports", icon: Flag, exact: false },
-  { href: "/admin/users", label: "Users", icon: Users, exact: false },
-  { href: "/admin/analytics", label: "Analytics", icon: BarChart3, exact: false },
-  { href: "/admin/logs", label: "Audit Log", icon: History, exact: false },
-  { href: "/admin/api-keys", label: "API Keys", icon: KeyRound, exact: false },
-  { href: "/admin/courses", label: "Courses", icon: BookOpen, exact: false },
-  { href: "/admin/attempts", label: "Attempts", icon: CalendarDays, exact: false },
+  { href: "/admin", label: "Overview", icon: LayoutDashboard, exact: true, modAllowed: false },
+  { href: "/admin/submissions", label: "Submissions", icon: FileClock, exact: false, modAllowed: true },
+  { href: "/admin/reports", label: "Reports", icon: Flag, exact: false, modAllowed: true },
+  { href: "/admin/users", label: "Users", icon: Users, exact: false, modAllowed: false },
+  { href: "/admin/analytics", label: "Analytics", icon: BarChart3, exact: false, modAllowed: false },
+  { href: "/admin/logs", label: "Audit Log", icon: History, exact: false, modAllowed: false },
+  { href: "/admin/api-keys", label: "API Keys", icon: KeyRound, exact: false, modAllowed: false },
+  { href: "/admin/courses", label: "Courses", icon: BookOpen, exact: false, modAllowed: false },
+  { href: "/admin/attempts", label: "Attempts", icon: CalendarDays, exact: false, modAllowed: false },
 ];
 
-export function AdminSidebar() {
+export function AdminSidebar({ role = "admin" }: { role?: "admin" | "moderator" }) {
   const pathname = usePathname();
+  const visibleLinks = role === "moderator" ? LINKS.filter((l) => l.modAllowed) : LINKS;
 
   const isActive = (href: string, exact: boolean) =>
     exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
@@ -41,13 +42,13 @@ export function AdminSidebar() {
         {/* Brand row + theme toggle */}
         <div className="flex items-center justify-between gap-2">
           <Link
-            href="/admin"
+            href={role === "moderator" ? "/admin/submissions" : "/admin"}
             className="inline-flex items-center gap-2 font-display text-base font-bold tracking-tight text-ink"
           >
             <BrandMark className="h-7 w-7 shrink-0" />
             <span>CS Path</span>
             <span className="rounded-md bg-primary-soft px-1.5 py-0.5 font-sans text-[10px] font-bold uppercase tracking-wider text-primary-text">
-              Admin
+              {role === "moderator" ? "Mod" : "Admin"}
             </span>
           </Link>
           <ThemeToggle />
@@ -58,7 +59,7 @@ export function AdminSidebar() {
           aria-label="Admin navigation"
           className="flex flex-row items-center gap-1.5 overflow-x-auto lg:flex-col lg:items-stretch lg:gap-1"
         >
-          {LINKS.map((item) => {
+          {visibleLinks.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.href, item.exact);
             return (
