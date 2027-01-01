@@ -3,6 +3,9 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, BookOpen, FileText } from "lucide-react";
 import { Breadcrumbs } from "@/components/admin/AdminPrimitives";
 import { UserBlockControl } from "@/components/admin/UserBlockControl";
+import { UserRoleControl } from "@/components/admin/UserRoleControl";
+import { RoleBadge } from "@/components/ContributorBadge";
+import type { AppRole } from "@/lib/contributions";
 import { createClient } from "@/lib/supabase/server";
 import { formatISTDate, formatISTDateTime } from "@/lib/date";
 import { isUuid } from "@/lib/validation";
@@ -12,7 +15,7 @@ type UserDetailPayload = {
     id: string;
     full_name: string;
     email: string;
-    role: "student" | "admin";
+    role: AppRole;
     daily_hours: number | null;
     onboarding_completed: boolean;
     is_blocked: boolean;
@@ -130,19 +133,15 @@ export default async function AdminUserDetailPage({
                 Suspended
               </span>
             ) : p.role === "admin" ? (
-              <span className="rounded-full bg-primary-soft px-2.5 py-0.5 text-xs font-semibold text-primary-text">
-                Admin
-              </span>
+              <RoleBadge role="admin" />
             ) : (
-              <span className="rounded-full bg-success-soft px-2.5 py-0.5 text-xs font-semibold text-success-text">
-                Student
-              </span>
+              <RoleBadge role={p.role} />
             )}
           </div>
           <p className="text-sm text-ink-muted">{p.email}</p>
         </div>
 
-        {p.role === "student" ? (
+        {p.role !== "admin" ? (
           <UserBlockControl
             userId={p.id}
             userLabel={displayName}
@@ -154,6 +153,8 @@ export default async function AdminUserDetailPage({
           </span>
         )}
       </div>
+
+      <UserRoleControl userId={p.id} currentRole={p.role} />
 
       {p.is_blocked && (
         <div

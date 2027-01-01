@@ -6,6 +6,7 @@ import { CleanupOrphansButton } from "@/components/admin/CleanupOrphansButton";
 import { StorageUsageCard } from "@/components/admin/StorageUsageBanner";
 import type { StorageUsagePayload } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
+import { getAuthContext } from "@/lib/supabase/queries";
 import { formatISTDateTime } from "@/lib/date";
 import { buildYouTubeEmbedUrl } from "@/lib/validation";
 
@@ -74,6 +75,8 @@ export default async function AdminSubmissionsPage({
     : "pending";
   const page = Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1);
 
+  const auth = await getAuthContext();
+  const isFullAdmin = auth?.profile.role === "admin";
   const supabase = await createClient();
   const [subsRes, orphansRes, storageRes] = await Promise.all([
     supabase.rpc("admin_list_submissions", {
@@ -81,10 +84,14 @@ export default async function AdminSubmissionsPage({
       p_page: page,
       p_page_size: PAGE_SIZE,
     }),
-    supabase.rpc("admin_list_orphan_submission_files", {
-      p_older_than_hours: 24,
-    }),
-    supabase.rpc("admin_storage_usage"),
+    isFullAdmin
+      ? supabase.rpc("admin_list_orphan_submission_files", {
+          p_older_than_hours: 24,
+        })
+      : Promise.resolve({ data: [], error: null }),
+    isFullAdmin
+      ? supabase.rpc("admin_storage_usage")
+      : Promise.resolve({ data: null, error: null }),
   ]);
 
   const payload = !subsRes.error && subsRes.data
@@ -126,7 +133,7 @@ export default async function AdminSubmissionsPage({
             contributor&apos;s display name.
           </p>
         </div>
-        {!subsRes.error && <CleanupOrphansButton orphanCount={orphanCount} />}
+        {isFullAdmin && !subsRes.error && <CleanupOrphansButton orphanCount={orphanCount} />}
       </div>
 
       {subsRes.error && (
@@ -143,10 +150,12 @@ export default async function AdminSubmissionsPage({
         </div>
       )}
 
-      <StorageUsageCard
-        usage={storageUsage}
-        migrationError={Boolean(storageRes.error)}
-      />
+      {isFullAdmin && (
+        <StorageUsageCard
+          usage={storageUsage}
+          migrationError={Boolean(storageRes.error)}
+        />
+      )}
 
       {/* Status tabs */}
       <div className="flex flex-wrap gap-1.5 rounded-2xl border border-border bg-surface p-3.5">

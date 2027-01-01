@@ -1,4 +1,9 @@
-export type UserRole = "student" | "admin";
+export type UserRole =
+  | "student"
+  | "contributor"
+  | "top_contributor"
+  | "moderator"
+  | "admin";
 export type PaperType = "compulsory" | "elective";
 export type StudentPaperStatus = "active" | "removed";
 export type RemovalReason = "exempted" | "already_cleared" | "studying_later";
@@ -110,6 +115,7 @@ export type ProfileRow = {
   attempt_id: string | null;
   daily_hours: number | null;
   onboarding_completed: boolean;
+  early_access?: boolean;
   is_blocked?: boolean;
   blocked_at?: string | null;
   blocked_reason?: string | null;
@@ -877,6 +883,14 @@ export type Database = {
         Args: {
           p_user_id: string;
           p_blocked: boolean;
+          p_reason?: string;
+        };
+        Returns: undefined;
+      };
+      admin_set_user_role: {
+        Args: {
+          p_user_id: string;
+          p_new_role: string;
           p_reason?: string;
         };
         Returns: undefined;

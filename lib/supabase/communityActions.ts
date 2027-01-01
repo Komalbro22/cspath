@@ -7,7 +7,7 @@ import { isUuid, parseYouTubeId } from "@/lib/validation";
 import { sanitizePlainText } from "@/lib/contributions";
 import type { ActionResult } from "./adminActions";
 
-async function requireAdmin() {
+async function requireModeratorOrAdmin() {
   const supabase = await createClient();
   const {
     data: { user },
@@ -23,8 +23,13 @@ async function requireAdmin() {
     .eq("id", user.id)
     .maybeSingle();
 
-  if (error || !profile || profile.role !== "admin" || profile.is_blocked) {
-    throw new Error("Admin access required.");
+  if (
+    error ||
+    !profile ||
+    (profile.role !== "admin" && profile.role !== "moderator") ||
+    profile.is_blocked
+  ) {
+    throw new Error("Moderator or admin access required.");
   }
 
   return { supabase, user };
@@ -36,7 +41,7 @@ export async function reviewSubmissionAction(
   reason = ""
 ): Promise<ActionResult> {
   try {
-    const { supabase } = await requireAdmin();
+    const { supabase } = await requireModeratorOrAdmin();
     if (!isUuid(submissionId)) return { error: "Invalid submission ID." };
 
     const { error } = await supabase.rpc("admin_review_submission", {
@@ -77,7 +82,7 @@ export async function resolveReportAction(
   helpfulReport = false
 ): Promise<ActionResult> {
   try {
-    const { supabase } = await requireAdmin();
+    const { supabase } = await requireModeratorOrAdmin();
     if (!isUuid(reportId)) return { error: "Invalid report ID." };
 
     const { error } = await supabase.rpc("admin_resolve_report", {
