@@ -4,6 +4,10 @@ import { AdminActionForm } from "@/components/AdminActionForm";
 import { AdminPdfUploadForm } from "@/components/admin/AdminPdfUploadForm";
 import { ChapterFormatsManager } from "@/components/admin/ChapterFormatsManager";
 import { ChapterQuestionsManager } from "@/components/admin/ChapterQuestionsManager";
+import {
+  ChapterQuizManager,
+  type AdminQuizQuestionRow,
+} from "@/components/admin/ChapterQuizManager";
 import { ChapterSlugEditor } from "@/components/admin/ChapterSlugEditor";
 import { StudyNoteEditor } from "@/components/admin/StudyNoteEditor";
 import { SubmissionReviewControls } from "@/components/admin/SubmissionReviewControls";
@@ -15,6 +19,7 @@ import {
 } from "@/components/admin/AdminPrimitives";
 import { LectureForm } from "@/components/admin/LectureForm";
 import { formatBytes } from "@/lib/format";
+import { normalizeQuizOptions } from "@/lib/quiz";
 import { formatSecondsToTimestamp } from "@/lib/validation";
 import {
   createLectureAction,
@@ -60,6 +65,7 @@ export default async function AdminChapterContentPage({
     studyNoteRes,
     questionsRes,
     formatsRes,
+    quizRes,
   ] = await Promise.all([
     supabase
       .from("papers")
@@ -101,6 +107,12 @@ export default async function AdminChapterContentPage({
       .eq("chapter_id", chapterId)
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: true }),
+    supabase
+      .from("quiz_questions")
+      .select("*")
+      .eq("chapter_id", chapterId)
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: true }),
   ]);
 
   const { data: course } = paper
@@ -117,6 +129,22 @@ export default async function AdminChapterContentPage({
   const existingStudyNote = studyNoteRes.error ? null : (studyNoteRes.data ?? null);
   const questionList = questionsRes.error ? [] : (questionsRes.data ?? []);
   const formatList = formatsRes.error ? [] : (formatsRes.data ?? []);
+  const quizTableReady = !quizRes.error;
+  const quizList: AdminQuizQuestionRow[] = quizRes.error
+    ? []
+    : (quizRes.data ?? []).map((row) => ({
+        id: row.id,
+        chapter_id: row.chapter_id,
+        question_html: row.question_html,
+        options: normalizeQuizOptions(row.options) ?? ["", "", "", ""],
+        correct_index: row.correct_index,
+        explanation_html: row.explanation_html,
+        difficulty: row.difficulty,
+        marks: row.marks,
+        source: row.source,
+        published: row.published,
+        sort_order: row.sort_order,
+      }));
   const publicChapterUrl =
     course && paper
       ? `/courses/${course.slug}/${paper.slug}/${chapter.slug}`
@@ -206,6 +234,14 @@ export default async function AdminChapterContentPage({
           course && paper ? `${publicChapterUrl}/formats` : undefined
         }
         formats={formatList}
+      />
+
+      {/* Quiz MCQs (/quiz) */}
+      <ChapterQuizManager
+        chapterId={chapter.id}
+        publicChapterUrl={publicChapterUrl}
+        questions={quizList}
+        tableReady={quizTableReady}
       />
 
       {/* Lectures */}

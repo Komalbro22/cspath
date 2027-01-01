@@ -23,6 +23,7 @@ export interface CachedChapterBundle {
     hasNote: boolean;
     questionsCount: number;
     formatsCount: number;
+    quizCount: number;
   };
   basePath: string;
 }
@@ -269,7 +270,7 @@ export const getCachedPublicChapter = unstable_cache(
     courseSlug: string,
     paperSlug: string,
     chapterSlug: string,
-    subTab: "" | "notes" | "questions" | "formats" = ""
+    subTab: "" | "notes" | "questions" | "formats" | "quiz" = ""
   ): Promise<
     | { status: "ok"; data: CachedChapterBundle }
     | { status: "redirect"; redirectTo: string }
@@ -340,7 +341,7 @@ export const getCachedPublicChapter = unstable_cache(
       void _c;
       const courseRow = courseRaw as CourseRow;
 
-      const [noteRes, qRes, fRes] = await Promise.all([
+      const [noteRes, qRes, fRes, quizRes] = await Promise.all([
         supabase
           .from("study_notes")
           .select("published")
@@ -357,6 +358,9 @@ export const getCachedPublicChapter = unstable_cache(
           .select("id", { count: "exact", head: true })
           .eq("chapter_id", chapterRow.id)
           .eq("published", true),
+        supabase.rpc("get_chapter_quiz_count", {
+          p_chapter_id: chapterRow.id,
+        }),
       ]);
 
       return {
@@ -369,6 +373,7 @@ export const getCachedPublicChapter = unstable_cache(
             hasNote: Boolean(!noteRes.error && noteRes.data),
             questionsCount: qRes.error ? 0 : (qRes.count ?? 0),
             formatsCount: fRes.error ? 0 : (fRes.count ?? 0),
+            quizCount: quizRes.error ? 0 : Number(quizRes.data ?? 0),
           },
           basePath: `/courses/${courseRow.slug}/${paperRow.slug}/${chapterRow.slug}`,
         },

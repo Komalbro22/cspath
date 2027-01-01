@@ -305,6 +305,12 @@ export default async function DashboardPage({
               </Link>
             )}
             <Link
+              href="/mistakes"
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border-strong bg-surface px-4 text-sm font-semibold text-ink hover:bg-surface-muted"
+            >
+              Mistake notebook
+            </Link>
+            <Link
               href="/contribute"
               className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border-strong bg-surface px-4 text-sm font-semibold text-ink hover:bg-surface-muted"
             >
