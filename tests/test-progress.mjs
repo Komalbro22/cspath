@@ -5,6 +5,7 @@ import {
   computeNextRevisionDate,
   computeProgressMetrics,
   computeProgressTransition,
+  getRevisionDueCounts,
   getTodayISTDateKey,
 } from "../lib/progress.ts";
 
@@ -83,4 +84,17 @@ assert.deepEqual(
   ]
 );
 
-console.log("All progress & spaced-revision unit tests passed (6/6 groups).");
+// 7. Revision due counts (overdue vs due today vs future vs non-completed)
+const dueMap = new Map([
+  ["a", { status: "done", first_completed_at: "x", last_revised_at: null, next_revision_due_at: "2026-12-30", revision_count: 0 }], // overdue
+  ["b", { status: "revised_once", first_completed_at: "x", last_revised_at: "y", next_revision_due_at: "2027-01-01", revision_count: 1 }], // due today
+  ["c", { status: "revised_twice", first_completed_at: "x", last_revised_at: "y", next_revision_due_at: "2027-01-10", revision_count: 2 }], // future
+  ["d", { status: "learning", first_completed_at: null, last_revised_at: null, next_revision_due_at: "2026-12-20", revision_count: 0 }], // ignored (learning)
+]);
+assert.deepEqual(getRevisionDueCounts(dueMap, "2027-01-01"), {
+  overdue: 1,
+  dueToday: 1,
+  total: 2,
+});
+
+console.log("All progress & spaced-revision unit tests passed (7/7 groups).");

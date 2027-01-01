@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Menu, X } from "lucide-react";
 import { BrandMark } from "./BrandMark";
 import { ThemeToggle } from "./ThemeToggle";
+import { getTodayISTDateKey } from "@/lib/progress";
 import { createClient } from "@/lib/supabase/client";
 import { hasSupabaseEnv } from "@/lib/supabase/config";
 
@@ -13,6 +14,7 @@ export function Navbar() {
   const pathname = usePathname();
   const [openPath, setOpenPath] = useState<string | null>(null);
   const [signedIn, setSignedIn] = useState(false);
+  const [dueRevisionCount, setDueRevisionCount] = useState(0);
 
   const open = openPath === pathname;
 
@@ -21,6 +23,23 @@ export function Navbar() {
     let active = true;
     const supabase = createClient();
 
+    const fetchDueCount = async (userId: string) => {
+      try {
+        const todayIST = getTodayISTDateKey();
+        const { count, error } = await supabase
+          .from("chapter_progress")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", userId)
+          .in("status", ["done", "revised_once", "revised_twice", "revised_thrice"])
+          .lte("next_revision_due_at", todayIST);
+
+        if (!active) return;
+        setDueRevisionCount(!error && typeof count === "number" ? count : 0);
+      } catch {
+        if (active) setDueRevisionCount(0);
+      }
+    };
+
     const syncAuth = async () => {
       const {
         data: { user },
@@ -28,6 +47,11 @@ export function Navbar() {
 
       if (!active) return;
       setSignedIn(Boolean(user));
+      if (user) {
+        await fetchDueCount(user.id);
+      } else {
+        setDueRevisionCount(0);
+      }
     };
 
     syncAuth();
@@ -35,14 +59,20 @@ export function Navbar() {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (active) setSignedIn(Boolean(session?.user));
+      if (!active) return;
+      setSignedIn(Boolean(session?.user));
+      if (session?.user) {
+        fetchDueCount(session.user.id);
+      } else {
+        setDueRevisionCount(0);
+      }
     });
 
     return () => {
       active = false;
       subscription.unsubscribe();
     };
-  }, []);
+  }, [pathname]);
 
   useEffect(() => {
     if (!open) return;
@@ -104,9 +134,22 @@ export function Navbar() {
           <ThemeToggle />
           <Link
             href={signedIn ? "/dashboard" : "/login"}
-            className="ml-1 inline-flex h-10 items-center justify-center rounded-xl bg-primary px-4 text-sm font-semibold text-white transition-colors hover:bg-primary-hover"
+            aria-label={
+              signedIn && dueRevisionCount > 0
+                ? `Dashboard — ${dueRevisionCount} ${dueRevisionCount === 1 ? "revision" : "revisions"} due`
+                : undefined
+            }
+            className="ml-1 inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-white transition-colors hover:bg-primary-hover"
           >
-            {signedIn ? "Dashboard" : "Sign in"}
+            <span>{signedIn ? "Dashboard" : "Sign in"}</span>
+            {signedIn && dueRevisionCount > 0 && (
+              <span
+                className="inline-flex min-w-5 h-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-bold leading-none text-ink tabular-nums"
+                title={`${dueRevisionCount} revision${dueRevisionCount === 1 ? "" : "s"} due today or overdue`}
+              >
+                {dueRevisionCount > 99 ? "99+" : dueRevisionCount}
+              </span>
+            )}
           </Link>
         </nav>
 
@@ -156,9 +199,14 @@ export function Navbar() {
             ))}
             <Link
               href={signedIn ? "/dashboard" : "/login"}
-              className="mt-2 inline-flex h-11 items-center justify-center rounded-xl bg-primary px-4 text-base font-semibold text-white transition-colors hover:bg-primary-hover"
+              className="mt-2 inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-base font-semibold text-white transition-colors hover:bg-primary-hover"
             >
-              {signedIn ? "Dashboard" : "Sign in"}
+              <span>{signedIn ? "Dashboard" : "Sign in"}</span>
+              {signedIn && dueRevisionCount > 0 && (
+                <span className="inline-flex min-w-5 h-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-bold leading-none text-ink tabular-nums">
+                  {dueRevisionCount > 99 ? "99+" : dueRevisionCount}
+                </span>
+              )}
             </Link>
           </div>
         </nav>
