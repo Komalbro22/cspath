@@ -162,6 +162,12 @@ export default async function ChapterOverviewPage({ params }: PageProps) {
       sub: `${ctx.tabs.formatsCount} drafting ${ctx.tabs.formatsCount === 1 ? "format" : "formats"}`,
       icon: FileCode2,
     },
+    ctx.tabs.quizCount > 0 && {
+      href: `${ctx.basePath}/quiz`,
+      label: "Quiz",
+      sub: `${ctx.tabs.quizCount} MCQ ${ctx.tabs.quizCount === 1 ? "question" : "questions"} · 10-Q session`,
+      icon: HelpCircle,
+    },
   ].filter(Boolean) as {
     href: string;
     label: string;

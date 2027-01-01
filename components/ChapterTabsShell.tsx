@@ -10,7 +10,7 @@ export function ChapterTabsShell({
   children,
 }: {
   ctx: ResolvedChapterContext;
-  activeTab: "overview" | "notes" | "questions" | "formats";
+  activeTab: "overview" | "notes" | "questions" | "formats" | "quiz";
   pageTitle?: string;
   children: React.ReactNode;
 }) {
@@ -18,7 +18,7 @@ export function ChapterTabsShell({
   const hasGroups = course.has_groups !== false;
 
   const tabItems: {
-    key: "overview" | "notes" | "questions" | "formats";
+    key: "overview" | "notes" | "questions" | "formats" | "quiz";
     label: string;
     href: string;
     badge?: string;
@@ -45,6 +45,13 @@ export function ChapterTabsShell({
       href: `${basePath}/formats`,
       badge: tabs.hasDraftFormats && !tabs.formatsCount ? "Draft" : undefined,
       visible: tabs.formatsCount > 0,
+    },
+    {
+      key: "quiz",
+      label: `Quiz${tabs.quizCount > 0 ? ` (${tabs.quizCount})` : ""}`,
+      href: `${basePath}/quiz`,
+      badge: tabs.hasDraftQuiz && !tabs.quizCount ? "Draft" : undefined,
+      visible: tabs.quizCount > 0,
     },
   ];
 

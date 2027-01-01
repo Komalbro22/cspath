@@ -23,6 +23,8 @@ export interface ResolvedChapterContext {
     hasDraftQuestions: boolean;
     formatsCount: number;
     hasDraftFormats: boolean;
+    quizCount: number;
+    hasDraftQuiz: boolean;
   };
   basePath: string;
 }
@@ -39,7 +41,7 @@ export const resolveChapterBySlugs = cache(
     courseSlug: string,
     paperSlug: string,
     chapterSlug: string,
-    subTab: "" | "notes" | "questions" | "formats" = ""
+    subTab: "" | "notes" | "questions" | "formats" | "quiz" = ""
   ): Promise<
     | { status: "ok"; ctx: ResolvedChapterContext }
     | { status: "redirect"; redirectTo: string }
@@ -71,6 +73,8 @@ export const resolveChapterBySlugs = cache(
             hasDraftQuestions: false,
             formatsCount: pub.data.tabs.formatsCount,
             hasDraftFormats: false,
+            quizCount: pub.data.tabs.quizCount,
+            hasDraftQuiz: false,
           },
           basePath: pub.data.basePath,
         },
@@ -134,7 +138,7 @@ export const resolveChapterBySlugs = cache(
     void _c;
     const course = courseRaw as CourseRow;
 
-    const [noteRes, qRes, fRes] = await Promise.all([
+    const [noteRes, qRes, fRes, quizRes] = await Promise.all([
       supabase
         .from("study_notes")
         .select("published")
@@ -148,11 +152,16 @@ export const resolveChapterBySlugs = cache(
         .from("chapter_formats")
         .select("published")
         .eq("chapter_id", chapter.id),
+      supabase
+        .from("quiz_questions")
+        .select("published")
+        .eq("chapter_id", chapter.id),
     ]);
 
     const noteRow = noteRes.error ? null : noteRes.data;
     const qRows = qRes.error ? [] : (qRes.data ?? []);
     const fRows = fRes.error ? [] : (fRes.data ?? []);
+    const quizRows = quizRes.error ? [] : (quizRes.data ?? []);
     const isDraftPreview = !course.published || !paper.published || !chapter.published;
 
     return {
@@ -171,6 +180,8 @@ export const resolveChapterBySlugs = cache(
           hasDraftQuestions: qRows.some((q) => !q.published),
           formatsCount: fRows.length,
           hasDraftFormats: fRows.some((f) => !f.published),
+          quizCount: quizRows.length,
+          hasDraftQuiz: quizRows.some((qq) => !qq.published),
         },
         basePath: `/courses/${course.slug}/${paper.slug}/${chapter.slug}`,
       },

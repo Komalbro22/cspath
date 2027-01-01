@@ -681,6 +681,76 @@ export type Database = {
         };
         Relationships: [];
       };
+      quiz_questions: {
+        Row: {
+          id: string;
+          chapter_id: string;
+          question_html: string;
+          options: Json;
+          correct_index: number;
+          explanation_html: string;
+          difficulty: "easy" | "medium" | "hard";
+          marks: number;
+          source: string;
+          published: boolean;
+          sort_order: number;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          chapter_id: string;
+          question_html: string;
+          options: Json;
+          correct_index: number;
+          explanation_html?: string;
+          difficulty?: "easy" | "medium" | "hard";
+          marks?: number;
+          source?: string;
+          published?: boolean;
+          sort_order?: number;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          question_html?: string;
+          options?: Json;
+          correct_index?: number;
+          explanation_html?: string;
+          difficulty?: "easy" | "medium" | "hard";
+          marks?: number;
+          source?: string;
+          published?: boolean;
+          sort_order?: number;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      quiz_attempts: {
+        Row: {
+          id: string;
+          user_id: string;
+          quiz_question_id: string;
+          selected_index: number;
+          is_correct: boolean;
+          attempted_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          quiz_question_id: string;
+          selected_index: number;
+          is_correct: boolean;
+          attempted_at?: string;
+        };
+        Update: {
+          selected_index?: number;
+          is_correct?: boolean;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -872,6 +942,62 @@ export type Database = {
           p_weightage: number;
         };
         Returns: Json;
+      };
+      get_chapter_quiz_count: {
+        Args: {
+          p_chapter_id: string;
+        };
+        Returns: number;
+      };
+      get_chapter_quiz_questions: {
+        Args: {
+          p_chapter_id: string;
+          p_limit?: number;
+        };
+        Returns: {
+          id: string;
+          chapter_id: string;
+          question_html: string;
+          options: Json;
+          difficulty: string;
+          marks: number;
+          source: string;
+          sort_order: number;
+        }[];
+      };
+      submit_quiz_answer: {
+        Args: {
+          p_quiz_question_id: string;
+          p_selected_index: number;
+        };
+        Returns: {
+          is_correct: boolean;
+          correct_index: number;
+          explanation_html: string;
+          marks: number;
+        }[];
+      };
+      get_my_mistake_notebook: {
+        Args: Record<string, never>;
+        Returns: {
+          quiz_question_id: string;
+          chapter_id: string;
+          chapter_title: string;
+          chapter_slug: string;
+          paper_code: string;
+          paper_slug: string;
+          paper_title: string;
+          course_slug: string;
+          course_short_name: string;
+          question_html: string;
+          options: Json;
+          difficulty: string;
+          marks: number;
+          source: string;
+          last_selected_index: number;
+          last_wrong_at: string;
+          wrong_count: number;
+        }[];
       };
     };
     Enums: {
