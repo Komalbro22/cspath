@@ -89,7 +89,9 @@ export default async function ContributePage({
 
   const migrationPending = Boolean(subsRes.error);
   const rawSubs = subsRes.error ? [] : (subsRes.data ?? []);
-  const pendingCount = rawSubs.filter((s) => s.status === "pending").length;
+  const pendingCount = rawSubs.filter(
+    (s) => s.status === "pending" && s.kind !== "lecture"
+  ).length;
 
   const mySubmissions: MySubmissionItem[] = rawSubs.map((s) => {
     const meta = chapterMeta.get(s.chapter_id);

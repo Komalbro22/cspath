@@ -3,7 +3,8 @@
 import { revalidatePath, revalidateTag } from "next/cache";
 import { createClient } from "./server";
 import { PUBLIC_CACHE_TAG } from "./publicCache";
-import { isUuid } from "@/lib/validation";
+import { isUuid, parseYouTubeId } from "@/lib/validation";
+import { sanitizePlainText } from "@/lib/contributions";
 import type { ActionResult } from "./adminActions";
 
 async function requireAdmin() {
@@ -147,6 +148,83 @@ export async function submitReportAction(
   } catch (err) {
     return {
       error: err instanceof Error ? err.message : "Could not submit report.",
+    };
+  }
+}
+
+export async function submitLectureSuggestionAction(input: {
+  chapterId: string;
+  youtubeUrl: string;
+  title: string;
+  facultyName: string;
+  reasonNote?: string;
+  attemptTag?: string;
+}): Promise<ActionResult> {
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      return { error: "Please sign in to suggest a lecture." };
+    }
+
+    if (!isUuid(input.chapterId)) {
+      return { error: "Invalid chapter ID." };
+    }
+
+    const rawUrl = (input.youtubeUrl ?? "").trim();
+    if (!rawUrl || (!rawUrl.includes("youtube.com") && !rawUrl.includes("youtu.be") && !rawUrl.includes("youtube-nocookie.com"))) {
+      return { error: "Please paste a valid youtube.com or youtu.be link." };
+    }
+
+    const youtubeId = parseYouTubeId(rawUrl);
+    if (!youtubeId) {
+      return { error: "Could not extract a valid 11-character YouTube video ID." };
+    }
+
+    const title = sanitizePlainText(input.title ?? "", 140);
+    const facultyName = sanitizePlainText(input.facultyName ?? "", 120);
+    const reasonNote = sanitizePlainText(input.reasonNote ?? "", 400);
+    const attemptTag = sanitizePlainText(input.attemptTag ?? "", 40);
+
+    if (title.length < 3) {
+      return { error: "Please enter a lecture title (at least 3 characters)." };
+    }
+    if (facultyName.length < 2) {
+      return { error: "Please enter the faculty or YouTube channel name." };
+    }
+
+    const { error } = await supabase.rpc("submit_lecture_suggestion", {
+      p_chapter_id: input.chapterId,
+      p_youtube_id: youtubeId,
+      p_title: title,
+      p_faculty_name: facultyName,
+      p_reason_note: reasonNote,
+      p_attempt_tag: attemptTag,
+    });
+
+    if (error) {
+      if (error.code === "PGRST202" || error.message.includes("submit_lecture_suggestion")) {
+        return {
+          error: "Lecture suggestions are being set up. Run the PR A migration first.",
+        };
+      }
+      return { error: error.message };
+    }
+
+    revalidatePath("/admin");
+    revalidatePath("/admin/submissions");
+    revalidatePath("/dashboard");
+    revalidatePath("/contribute");
+    return {
+      ok: true,
+      message: "Thank you! Your suggestion is queued for review. Once approved, it will go live with your name credited.",
+    };
+  } catch (err) {
+    return {
+      error: err instanceof Error ? err.message : "Could not submit lecture suggestion.",
     };
   }
 }

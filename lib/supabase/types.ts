@@ -81,6 +81,8 @@ export type LectureRow = {
   start_seconds?: number | null;
   end_seconds?: number | null;
   hidden_by_report?: boolean;
+  suggested_by_user_id?: string | null;
+  suggested_by_name?: string | null;
   sort_order: number;
   published: boolean;
   created_at: string;
@@ -116,7 +118,7 @@ export type ProfileRow = {
   updated_at: string;
 };
 
-export type SubmissionKind = "pdf" | "link";
+export type SubmissionKind = "pdf" | "link" | "lecture";
 export type SubmissionStatus = "pending" | "approved" | "rejected" | "hidden";
 export type ReportItemType = "note" | "lecture" | "submission";
 export type ReportKind = "copyright" | "error" | "spam" | "other";
@@ -132,6 +134,12 @@ export type SubmissionRow = {
   file_path: string | null;
   original_filename: string | null;
   file_size_bytes: number | null;
+  youtube_id?: string | null;
+  faculty_name?: string;
+  reason_note?: string;
+  attempt_tag?: string;
+  flagged_spam?: boolean;
+  created_lecture_id?: string | null;
   ownership_confirmed: boolean;
   source_attribution: string;
   status: SubmissionStatus;
@@ -898,6 +906,17 @@ export type Database = {
           p_original_filename?: string | null;
           p_ownership_confirmed?: boolean;
           p_source_attribution?: string;
+        };
+        Returns: string;
+      };
+      submit_lecture_suggestion: {
+        Args: {
+          p_chapter_id: string;
+          p_youtube_id: string;
+          p_title: string;
+          p_faculty_name: string;
+          p_reason_note?: string;
+          p_attempt_tag?: string;
         };
         Returns: string;
       };

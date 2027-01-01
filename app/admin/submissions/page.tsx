@@ -7,23 +7,30 @@ import { StorageUsageCard } from "@/components/admin/StorageUsageBanner";
 import type { StorageUsagePayload } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { formatISTDateTime } from "@/lib/date";
+import { buildYouTubeEmbedUrl } from "@/lib/validation";
 
 type AdminSubmissionItem = {
   id: string;
   user_id: string;
   contributor_name: string;
-  contributor_email: string;
+  contributor_email: string | null;
   chapter_id: string;
   chapter_title: string;
   paper_code: string;
   paper_title: string;
   course_name: string;
-  kind: "pdf" | "link";
+  kind: "pdf" | "link" | "lecture";
   title: string;
   source_url: string | null;
   file_path: string | null;
   original_filename: string | null;
   file_size_bytes: number | null;
+  youtube_id?: string | null;
+  faculty_name?: string;
+  reason_note?: string;
+  attempt_tag?: string;
+  flagged_spam?: boolean;
+  created_lecture_id?: string | null;
   ownership_confirmed: boolean;
   source_attribution: string;
   status: "pending" | "approved" | "rejected" | "hidden";
@@ -208,6 +215,16 @@ export default async function AdminSubmissionsPage({
                       <span className="rounded-full bg-primary-soft px-2 py-0.5 text-[11px] font-semibold capitalize text-primary-text">
                         {sub.status}
                       </span>
+                      {sub.flagged_spam && (
+                        <span className="rounded-full bg-danger-soft px-2 py-0.5 text-[11px] font-semibold text-danger">
+                          Rapid submit flag
+                        </span>
+                      )}
+                      {sub.attempt_tag && (
+                        <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[11px] font-semibold text-ink-muted">
+                          {sub.attempt_tag}
+                        </span>
+                      )}
                       {sub.auto_hide_disabled && (
                         <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent-text">
                           Auto-hide locked
@@ -221,38 +238,63 @@ export default async function AdminSubmissionsPage({
                         className="font-semibold text-ink hover:text-primary-text hover:underline"
                       >
                         {sub.contributor_name}
-                      </Link>{" "}
-                      ({sub.contributor_email}) · {formatISTDateTime(sub.created_at)}
+                      </Link>
+                      {sub.contributor_email ? ` (${sub.contributor_email})` : ""} ·{" "}
+                      {formatISTDateTime(sub.created_at)}
                     </p>
-                    <p className="text-xs text-ink-muted">
-                      {sub.ownership_confirmed ? "Confirmed own work" : "Third-party source"}
-                      {sub.source_attribution ? ` · Source: ${sub.source_attribution}` : ""}
-                    </p>
-                    <div className="pt-1">
-                      {sub.kind === "pdf" ? (
-                        <a
-                          href={`/api/submissions/${sub.id}/file`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-bg px-3 text-xs font-semibold text-primary-text hover:bg-surface-muted"
-                        >
-                          Preview PDF ({formatBytes(sub.file_size_bytes)})
-                          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                        </a>
-                      ) : (
-                        sub.source_url && (
-                          <a
-                            href={sub.source_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-bg px-3 text-xs font-semibold text-primary-text hover:bg-surface-muted"
-                          >
-                            Open submitted link
-                            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                          </a>
-                        )
-                      )}
-                    </div>
+                    {sub.kind === "lecture" ? (
+                      <div className="space-y-2.5 pt-1 max-w-md">
+                        <p className="text-xs text-ink-muted">
+                          Faculty / channel:{" "}
+                          <strong className="text-ink">{sub.faculty_name || "—"}</strong>
+                          {sub.reason_note ? ` · Reason: ${sub.reason_note}` : ""}
+                        </p>
+                        {sub.youtube_id && (
+                          <div className="overflow-hidden rounded-2xl border border-border bg-black aspect-video w-full">
+                            <iframe
+                              src={buildYouTubeEmbedUrl(sub.youtube_id)}
+                              title={`Preview: ${sub.title}`}
+                              allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                              allowFullScreen
+                              loading="lazy"
+                              className="h-full w-full border-0"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <>
+                        <p className="text-xs text-ink-muted">
+                          {sub.ownership_confirmed ? "Confirmed own work" : "Third-party source"}
+                          {sub.source_attribution ? ` · Source: ${sub.source_attribution}` : ""}
+                        </p>
+                        <div className="pt-1">
+                          {sub.kind === "pdf" ? (
+                            <a
+                              href={`/api/submissions/${sub.id}/file`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-bg px-3 text-xs font-semibold text-primary-text hover:bg-surface-muted"
+                            >
+                              Preview PDF ({formatBytes(sub.file_size_bytes)})
+                              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                            </a>
+                          ) : (
+                            sub.source_url && (
+                              <a
+                                href={sub.source_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-bg px-3 text-xs font-semibold text-primary-text hover:bg-surface-muted"
+                              >
+                                Open submitted link
+                                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                              </a>
+                            )
+                          )}
+                        </div>
+                      </>
+                    )}
                     {sub.rejection_reason && (
                       <p className="rounded-lg bg-danger-soft px-3 py-1.5 text-xs text-ink">
                         <strong>Rejection reason:</strong> {sub.rejection_reason}

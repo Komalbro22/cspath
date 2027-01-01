@@ -388,7 +388,7 @@ export const getCachedPublicChapter = unstable_cache(
 
 export const getCachedChapterOverviewContent = unstable_cache(
   async (chapterId: string): Promise<{
-    lectures: Array<Pick<LectureRow, "id" | "title" | "youtube_id" | "faculty" | "duration_minutes" | "start_seconds" | "end_seconds">>;
+    lectures: Array<Pick<LectureRow, "id" | "title" | "youtube_id" | "faculty" | "duration_minutes" | "start_seconds" | "end_seconds" | "suggested_by_name">>;
     notes: Array<Pick<NoteRow, "id" | "title" | "source_url" | "author">>;
     community: Array<{
       id: string;
@@ -406,7 +406,7 @@ export const getCachedChapterOverviewContent = unstable_cache(
     const [lecRes, noteRes, commRes] = await Promise.all([
       supabase
         .from("lectures")
-        .select("id, title, youtube_id, faculty, duration_minutes, start_seconds, end_seconds")
+        .select("id, title, youtube_id, faculty, duration_minutes, start_seconds, end_seconds, suggested_by_name")
         .eq("chapter_id", chapterId)
         .eq("published", true)
         .eq("hidden_by_report", false)
@@ -425,18 +425,35 @@ export const getCachedChapterOverviewContent = unstable_cache(
       }),
     ]);
 
-    // Graceful fallback if start_seconds / end_seconds migration hasn't been run yet.
-    let lectures: Array<Pick<LectureRow, "id" | "title" | "youtube_id" | "faculty" | "duration_minutes" | "start_seconds" | "end_seconds">> = [];
+    // Graceful fallback if suggested_by_name / start_seconds / end_seconds migrations haven't run yet.
+    let lectures: Array<Pick<LectureRow, "id" | "title" | "youtube_id" | "faculty" | "duration_minutes" | "start_seconds" | "end_seconds" | "suggested_by_name">> = [];
     if (lecRes.error) {
       const fb = await supabase
         .from("lectures")
-        .select("id, title, youtube_id, faculty, duration_minutes")
+        .select("id, title, youtube_id, faculty, duration_minutes, start_seconds, end_seconds")
         .eq("chapter_id", chapterId)
         .eq("published", true)
         .eq("hidden_by_report", false)
         .order("sort_order", { ascending: true })
         .order("created_at", { ascending: true });
-      lectures = (fb.data ?? []).map((l) => ({ ...l, start_seconds: null, end_seconds: null }));
+      if (fb.error) {
+        const fb2 = await supabase
+          .from("lectures")
+          .select("id, title, youtube_id, faculty, duration_minutes")
+          .eq("chapter_id", chapterId)
+          .eq("published", true)
+          .eq("hidden_by_report", false)
+          .order("sort_order", { ascending: true })
+          .order("created_at", { ascending: true });
+        lectures = (fb2.data ?? []).map((l) => ({
+          ...l,
+          start_seconds: null,
+          end_seconds: null,
+          suggested_by_name: null,
+        }));
+      } else {
+        lectures = (fb.data ?? []).map((l) => ({ ...l, suggested_by_name: null }));
+      }
     } else {
       lectures = lecRes.data ?? [];
     }

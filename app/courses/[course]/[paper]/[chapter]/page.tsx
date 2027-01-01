@@ -17,6 +17,7 @@ import {
 import { ChapterTabsShell } from "@/components/ChapterTabsShell";
 import { ChapterProgressControl } from "@/components/ChapterProgressControl";
 import { ReportButton } from "@/components/ReportButton";
+import { SuggestLectureButton } from "@/components/SuggestLectureButton";
 import { formatBytes } from "@/lib/format";
 import { type ChapterProgressStatus } from "@/lib/progress";
 import { getAuthContext } from "@/lib/supabase/queries";
@@ -84,6 +85,7 @@ export default async function ChapterOverviewPage({ params }: PageProps) {
       | "duration_minutes"
       | "start_seconds"
       | "end_seconds"
+      | "suggested_by_name"
     >
   > = [];
   let noteList: Array<{ id: string; title: string; source_url: string; author: string }> = [];
@@ -109,7 +111,7 @@ export default async function ChapterOverviewPage({ params }: PageProps) {
     const [lecRes, noteRes, commRes] = await Promise.all([
       supabase
         .from("lectures")
-        .select("id, title, youtube_id, faculty, duration_minutes, start_seconds, end_seconds")
+        .select("id, title, youtube_id, faculty, duration_minutes, start_seconds, end_seconds, suggested_by_name")
         .eq("chapter_id", ctx.chapter.id)
         .order("sort_order", { ascending: true })
         .order("created_at", { ascending: true }),
@@ -135,6 +137,7 @@ export default async function ChapterOverviewPage({ params }: PageProps) {
         ...l,
         start_seconds: null,
         end_seconds: null,
+        suggested_by_name: null,
       }));
     } else {
       lectureList = lecRes.data ?? [];
@@ -226,14 +229,22 @@ export default async function ChapterOverviewPage({ params }: PageProps) {
 
         {/* 1. Video lectures first */}
         <section className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-2 text-2xl font-bold text-ink">
-              <PlayCircle className="h-6 w-6 text-primary-text" aria-hidden="true" />
-              Video lectures
-            </h2>
-            <span className="text-xs font-semibold text-ink-muted tabular-nums">
-              {lectureList.length}
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <h2 className="flex items-center gap-2 text-2xl font-bold text-ink">
+                <PlayCircle className="h-6 w-6 text-primary-text" aria-hidden="true" />
+                Video lectures
+              </h2>
+              <span className="text-xs font-semibold text-ink-muted tabular-nums">
+                {lectureList.length}
+              </span>
+            </div>
+            <SuggestLectureButton
+              chapterId={ctx.chapter.id}
+              chapterTitle={ctx.chapter.title}
+              chapterPath={ctx.basePath}
+              signedIn={ctx.hasSignedInUser}
+            />
           </div>
 
           {lectureList.length === 0 ? (
@@ -288,6 +299,14 @@ export default async function ChapterOverviewPage({ params }: PageProps) {
                           </span>
                         )}
                       </p>
+                      {lec.suggested_by_name && (
+                        <p className="text-[11px] font-medium text-ink-muted">
+                          Suggested by{" "}
+                          <span className="font-semibold text-ink">
+                            {lec.suggested_by_name}
+                          </span>
+                        </p>
+                      )}
                     </div>
                     <ReportButton
                       itemType="lecture"
