@@ -62,6 +62,15 @@ export function Footer() {
             <p className="inline-block rounded-xl border border-border bg-surface-muted px-3.5 py-2 text-xs font-medium text-ink">
               Independent student project. Not affiliated with ICSI.
             </p>
+            <p className="text-xs text-ink-muted">
+              Contact:{" "}
+              <a
+                href={`mailto:${siteConfig.contactEmail}`}
+                className="font-medium text-primary-text hover:underline"
+              >
+                {siteConfig.contactEmail}
+              </a>
+            </p>
           </div>
 
           <div className="md:col-span-3 space-y-3">
@@ -146,7 +155,7 @@ export function Footer() {
         </div>
 
         <div className="mt-10 flex flex-col gap-2 border-t border-border pt-6 text-xs text-ink-muted sm:flex-row sm:items-center sm:justify-between">
-          <p>© 2026 {siteConfig.name}.</p>
+          <p>© {new Date().getFullYear()} {siteConfig.name}.</p>
           <p>Always verify exam details on official ICSI channels.</p>
         </div>
       </div>

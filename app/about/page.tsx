@@ -124,6 +124,21 @@ export default function AboutPage() {
               </Link>
             </div>
           </section>
+
+          <section className="space-y-3 border-t border-border pt-8">
+            <h2 className="text-2xl font-bold text-ink">Contact</h2>
+            <p className="text-sm sm:text-base leading-relaxed text-ink-muted">
+              Questions, syllabus corrections, faculty permissions, or feedback?
+              Write to{" "}
+              <a
+                href={`mailto:${siteConfig.contactEmail}`}
+                className="font-semibold text-primary-text hover:underline"
+              >
+                {siteConfig.contactEmail}
+              </a>
+              .
+            </p>
+          </section>
         </div>
       </Container>
     </>

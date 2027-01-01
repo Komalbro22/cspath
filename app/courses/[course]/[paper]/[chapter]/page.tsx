@@ -18,7 +18,10 @@ import { ChapterTabsShell } from "@/components/ChapterTabsShell";
 import { ReportButton } from "@/components/ReportButton";
 import { formatBytes } from "@/lib/format";
 import { resolveChapterBySlugs } from "@/lib/supabase/chapterQueries";
-import { getCachedChapterOverviewContent } from "@/lib/supabase/publicCache";
+import {
+  getCachedChapterOverviewContent,
+  getCachedContentCoverage,
+} from "@/lib/supabase/publicCache";
 import { createClient } from "@/lib/supabase/server";
 import { siteConfig } from "@/lib/siteConfig";
 import { buildYouTubeEmbedUrl, formatSecondsToTimestamp } from "@/lib/validation";
@@ -30,12 +33,16 @@ type PageProps = {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { course, paper, chapter } = await params;
-  const resolved = await resolveChapterBySlugs(course, paper, chapter);
+  const [resolved, coverage] = await Promise.all([
+    resolveChapterBySlugs(course, paper, chapter),
+    getCachedContentCoverage(),
+  ]);
   if (resolved.status !== "ok") return { title: "Chapter" };
 
   const { ctx } = resolved;
   const canonical = `${siteConfig.url}${ctx.basePath}`;
   const description = `Lectures, notes, PDFs, and study resources for ${ctx.chapter.title} (${ctx.course.short_name} Paper ${ctx.paper.code}).`;
+  const hasContent = coverage.chapterIds.includes(ctx.chapter.id);
 
   return {
     title: `${ctx.chapter.title} — ${ctx.course.short_name} Paper ${ctx.paper.code}`,
@@ -47,7 +54,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       url: canonical,
       type: "article",
     },
-    ...(ctx.isDraftPreview ? { robots: { index: false, follow: false } } : {}),
+    ...(ctx.isDraftPreview
+      ? { robots: { index: false, follow: false } }
+      : hasContent
+        ? {}
+        : { robots: { index: false, follow: true } }),
   };
 }
 

@@ -562,3 +562,52 @@ export const getCachedQuestionsIndexData = unstable_cache(
   ["public-questions-index"],
   { tags: [PUBLIC_CACHE_TAG], revalidate: PUBLIC_REVALIDATE_SECONDS }
 );
+
+/**
+ * Returns IDs of published chapters and papers that contain at least 1 published
+ * rich resource (study note, question, format, or lecture).
+ * Empty shells are marked `noindex, follow` and omitted from sitemap.xml until
+ * content is published, then flip to indexable automatically on cache invalidation.
+ */
+export const getCachedContentCoverage = unstable_cache(
+  async (): Promise<{
+    chapterIds: string[];
+    paperIds: string[];
+  }> => {
+    if (!hasSupabaseEnv()) return { chapterIds: [], paperIds: [] };
+    try {
+      const supabase = createPublicClient();
+      const [snRes, qRes, fRes, lRes, chRes] = await Promise.all([
+        supabase.from("study_notes").select("chapter_id").eq("published", true),
+        supabase.from("chapter_questions").select("chapter_id").eq("published", true),
+        supabase.from("chapter_formats").select("chapter_id").eq("published", true),
+        supabase
+          .from("lectures")
+          .select("chapter_id")
+          .eq("published", true)
+          .eq("hidden_by_report", false),
+        supabase.from("chapters").select("id, paper_id").eq("published", true),
+      ]);
+
+      const withContent = new Set<string>();
+      for (const r of snRes.data ?? []) withContent.add(r.chapter_id);
+      for (const r of qRes.data ?? []) withContent.add(r.chapter_id);
+      for (const r of fRes.data ?? []) withContent.add(r.chapter_id);
+      for (const r of lRes.data ?? []) withContent.add(r.chapter_id);
+
+      const paperIds = new Set<string>();
+      for (const ch of chRes.data ?? []) {
+        if (withContent.has(ch.id)) paperIds.add(ch.paper_id);
+      }
+
+      return {
+        chapterIds: Array.from(withContent),
+        paperIds: Array.from(paperIds),
+      };
+    } catch {
+      return { chapterIds: [], paperIds: [] };
+    }
+  },
+  ["public-content-coverage"],
+  { tags: [PUBLIC_CACHE_TAG], revalidate: PUBLIC_REVALIDATE_SECONDS }
+);
