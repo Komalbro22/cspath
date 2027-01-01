@@ -49,6 +49,8 @@ export async function reviewSubmissionAction(
 
     revalidateTag(PUBLIC_CACHE_TAG, { expire: 0 });
     revalidatePath("/");
+    revalidatePath("/contributors");
+    revalidatePath("/dashboard");
     revalidatePath("/admin");
     revalidatePath("/admin/submissions");
     revalidatePath("/admin/logs");
@@ -71,7 +73,8 @@ export async function reviewSubmissionAction(
 export async function resolveReportAction(
   reportId: string,
   resolution: "keep" | "remove",
-  note = ""
+  note = "",
+  helpfulReport = false
 ): Promise<ActionResult> {
   try {
     const { supabase } = await requireAdmin();
@@ -81,12 +84,14 @@ export async function resolveReportAction(
       p_report_id: reportId,
       p_resolution: resolution,
       p_note: note.trim().slice(0, 400),
+      p_helpful_report: resolution === "remove" ? Boolean(helpfulReport) : false,
     });
 
     if (error) return { error: error.message };
 
     revalidateTag(PUBLIC_CACHE_TAG, { expire: 0 });
     revalidatePath("/");
+    revalidatePath("/contributors");
     revalidatePath("/admin");
     revalidatePath("/admin/reports");
     revalidatePath("/admin/submissions");
@@ -96,7 +101,9 @@ export async function resolveReportAction(
       message:
         resolution === "keep"
           ? "Item restored and protected from repeat auto-hiding."
-          : "Item removed from public view.",
+          : helpfulReport
+            ? "Item removed and +5 pts awarded for helpful report."
+            : "Item removed from public view.",
     };
   } catch (err) {
     return {

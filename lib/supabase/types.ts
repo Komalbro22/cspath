@@ -975,8 +975,27 @@ export type Database = {
           p_report_id: string;
           p_resolution: string;
           p_note?: string;
+          p_helpful_report?: boolean;
         };
         Returns: undefined;
+      };
+      get_contributors_leaderboard: {
+        Args: {
+          p_period?: string;
+        };
+        Returns: {
+          rank: number;
+          user_id: string;
+          display_name: string;
+          points: number;
+          approved_count: number;
+          badge: string;
+          role: string;
+        }[];
+      };
+      get_my_contributor_stats: {
+        Args: Record<string, never>;
+        Returns: Json;
       };
       admin_list_orphan_submission_files: {
         Args: {

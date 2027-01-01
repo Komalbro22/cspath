@@ -14,6 +14,7 @@ export function ReportResolveControls({
   currentStatus: string;
 }) {
   const [note, setNote] = useState("");
+  const [helpfulReport, setHelpfulReport] = useState(false);
   const [feedback, setFeedback] = useState<{ error?: string; ok?: string } | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -28,7 +29,12 @@ export function ReportResolveControls({
   const run = (resolution: "keep" | "remove") => {
     setFeedback(null);
     startTransition(async () => {
-      const res = await resolveReportAction(reportId, resolution, note);
+      const res = await resolveReportAction(
+        reportId,
+        resolution,
+        note,
+        resolution === "remove" ? helpfulReport : false
+      );
       if (res.error) setFeedback({ error: res.error });
       else setFeedback({ ok: res.message ?? "Report resolved." });
     });
@@ -46,6 +52,16 @@ export function ReportResolveControls({
         aria-label={`Resolution note for ${itemLabel}`}
         className="h-8 w-full rounded-lg border border-border-strong bg-bg px-2.5 text-xs text-ink placeholder:text-ink-muted"
       />
+      <label className="flex items-center gap-2 text-[11px] text-ink-muted cursor-pointer">
+        <input
+          type="checkbox"
+          checked={helpfulReport}
+          disabled={isPending}
+          onChange={(e) => setHelpfulReport(e.target.checked)}
+          className="h-3.5 w-3.5 rounded accent-primary"
+        />
+        Award +5 pts if removing (helpful report)
+      </label>
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
