@@ -7,6 +7,7 @@ import {
   PageHeader,
 } from "@/components/ui/Primitives";
 import { CourseIcon } from "@/components/CourseIcon";
+import { getCachedDetailedCoverage } from "@/lib/supabase/publicCache";
 import { getPublishedCourses } from "@/lib/supabase/queries";
 
 export const metadata: Metadata = {
@@ -17,7 +18,10 @@ export const metadata: Metadata = {
 };
 
 export default async function CoursesPage() {
-  const { courses, tableReady } = await getPublishedCourses();
+  const [{ courses, tableReady }, coverage] = await Promise.all([
+    getPublishedCourses(),
+    getCachedDetailedCoverage(),
+  ]);
 
   return (
     <>
@@ -63,6 +67,27 @@ export default async function CoursesPage() {
                   </p>
                   <div className="flex flex-wrap gap-2 pt-1">
                     <Badge tone="neutral">{course.stage_label}</Badge>
+                    {(() => {
+                      const stats = coverage.byCourse[course.id];
+                      const parts: string[] = [];
+                      if (stats?.notes) {
+                        parts.push(`${stats.notes} ${stats.notes === 1 ? "note" : "notes"}`);
+                      }
+                      if (stats?.questions) {
+                        parts.push(`${stats.questions} ${stats.questions === 1 ? "Q" : "Qs"}`);
+                      }
+                      if (stats?.lectures) {
+                        parts.push(`${stats.lectures} ${stats.lectures === 1 ? "lecture" : "lectures"}`);
+                      }
+                      if (stats?.formats) {
+                        parts.push(`${stats.formats} ${stats.formats === 1 ? "format" : "formats"}`);
+                      }
+                      return parts.length > 0 ? (
+                        <Badge tone="success">{parts.join(" · ")}</Badge>
+                      ) : (
+                        <Badge tone="neutral">Syllabus only</Badge>
+                      );
+                    })()}
                   </div>
                 </div>
 

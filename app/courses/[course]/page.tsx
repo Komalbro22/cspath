@@ -8,6 +8,7 @@ import {
   DraftBanner,
   PageHeader,
 } from "@/components/ui/Primitives";
+import { getCachedDetailedCoverage } from "@/lib/supabase/publicCache";
 import { getPublishedCourseWithPapers } from "@/lib/supabase/queries";
 import type { PaperRow } from "@/lib/supabase/types";
 
@@ -32,8 +33,11 @@ export async function generateMetadata({
 
 export default async function CourseDetailPage({ params }: PageProps) {
   const { course: slug } = await params;
-  const { course, papers, chapterCounts, tableReady } =
-    await getPublishedCourseWithPapers(slug);
+  const [{ course, papers, chapterCounts, tableReady }, coverage] =
+    await Promise.all([
+      getPublishedCourseWithPapers(slug),
+      getCachedDetailedCoverage(),
+    ]);
 
   if (tableReady && !course) {
     notFound();
@@ -58,6 +62,14 @@ export default async function CourseDetailPage({ params }: PageProps) {
 
   const renderPaperRow = (paper: PaperRow) => {
     const count = chapterCounts[paper.id] ?? 0;
+    const cov = coverage.byPaper[paper.id];
+    const covParts: string[] = [];
+    if (cov?.notes) covParts.push(`${cov.notes} ${cov.notes === 1 ? "note" : "notes"}`);
+    if (cov?.questions) covParts.push(`${cov.questions} ${cov.questions === 1 ? "Q" : "Qs"}`);
+    if (cov?.lectures) covParts.push(`${cov.lectures} ${cov.lectures === 1 ? "lecture" : "lectures"}`);
+    if (cov?.formats) covParts.push(`${cov.formats} ${cov.formats === 1 ? "format" : "formats"}`);
+    const hasStudyContent = covParts.length > 0;
+
     return (
       <li
         key={paper.id}
@@ -75,6 +87,11 @@ export default async function CourseDetailPage({ params }: PageProps) {
                 </span>
               )}
               {paper.is_elective && <Badge tone="primary">Elective</Badge>}
+              {hasStudyContent ? (
+                <Badge tone="success">{covParts.join(" · ")}</Badge>
+              ) : count > 0 ? (
+                <Badge tone="neutral">Syllabus only</Badge>
+              ) : null}
             </div>
             <Link
               href={`/courses/${course?.slug ?? slug}/${paper.slug}`}

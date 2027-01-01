@@ -611,3 +611,173 @@ export const getCachedContentCoverage = unstable_cache(
   ["public-content-coverage"],
   { tags: [PUBLIC_CACHE_TAG], revalidate: PUBLIC_REVALIDATE_SECONDS }
 );
+
+export interface PaperCoverageStats {
+  notes: number;
+  questions: number;
+  formats: number;
+  lectures: number;
+  chaptersWithContent: number;
+}
+
+export interface CourseCoverageStats {
+  notes: number;
+  questions: number;
+  formats: number;
+  lectures: number;
+  papersWithContent: number;
+}
+
+export interface ReadyPaperSummary {
+  courseId: string;
+  courseSlug: string;
+  courseName: string;
+  paperId: string;
+  paperSlug: string;
+  paperCode: string;
+  paperTitle: string;
+  notes: number;
+  questions: number;
+  formats: number;
+  lectures: number;
+  chaptersWithContent: number;
+  totalItems: number;
+}
+
+export const getCachedDetailedCoverage = unstable_cache(
+  async (): Promise<{
+    byPaper: Record<string, PaperCoverageStats>;
+    byCourse: Record<string, CourseCoverageStats>;
+    readyPapers: ReadyPaperSummary[];
+  }> => {
+    if (!hasSupabaseEnv()) {
+      return { byPaper: {}, byCourse: {}, readyPapers: [] };
+    }
+    try {
+      const supabase = createPublicClient();
+      const [cRes, pRes, chRes, snRes, qRes, fRes, lRes] = await Promise.all([
+        supabase
+          .from("courses")
+          .select("id, slug, short_name, sort_order")
+          .eq("published", true)
+          .order("sort_order", { ascending: true }),
+        supabase
+          .from("papers")
+          .select("id, course_id, slug, code, title, sort_order")
+          .eq("published", true)
+          .order("sort_order", { ascending: true }),
+        supabase
+          .from("chapters")
+          .select("id, paper_id")
+          .eq("published", true),
+        supabase.from("study_notes").select("chapter_id").eq("published", true),
+        supabase.from("chapter_questions").select("chapter_id").eq("published", true),
+        supabase.from("chapter_formats").select("chapter_id").eq("published", true),
+        supabase
+          .from("lectures")
+          .select("chapter_id")
+          .eq("published", true)
+          .eq("hidden_by_report", false),
+      ]);
+
+      const courses = cRes.error ? [] : (cRes.data ?? []);
+      const papers = pRes.error ? [] : (pRes.data ?? []);
+      const chapters = chRes.error ? [] : (chRes.data ?? []);
+
+      const courseById = new Map(courses.map((c) => [c.id, c]));
+      const chapterToPaper = new Map<string, string>();
+      for (const ch of chapters) chapterToPaper.set(ch.id, ch.paper_id);
+
+      const byPaper: Record<string, PaperCoverageStats> = {};
+      const chSetsByPaper = new Map<string, Set<string>>();
+
+      const ensure = (paperId: string) => {
+        if (!byPaper[paperId]) {
+          byPaper[paperId] = {
+            notes: 0,
+            questions: 0,
+            formats: 0,
+            lectures: 0,
+            chaptersWithContent: 0,
+          };
+          chSetsByPaper.set(paperId, new Set());
+        }
+        return byPaper[paperId];
+      };
+
+      const bump = (
+        rows: Array<{ chapter_id: string }> | null | undefined,
+        field: "notes" | "questions" | "formats" | "lectures"
+      ) => {
+        for (const row of rows ?? []) {
+          const paperId = chapterToPaper.get(row.chapter_id);
+          if (!paperId) continue;
+          const stats = ensure(paperId);
+          stats[field] += 1;
+          chSetsByPaper.get(paperId)!.add(row.chapter_id);
+        }
+      };
+
+      bump(snRes.error ? [] : snRes.data, "notes");
+      bump(qRes.error ? [] : qRes.data, "questions");
+      bump(fRes.error ? [] : fRes.data, "formats");
+      bump(lRes.error ? [] : lRes.data, "lectures");
+
+      for (const [paperId, chSet] of chSetsByPaper.entries()) {
+        byPaper[paperId].chaptersWithContent = chSet.size;
+      }
+
+      const byCourse: Record<string, CourseCoverageStats> = {};
+      const readyPapers: ReadyPaperSummary[] = [];
+
+      for (const p of papers) {
+        const c = courseById.get(p.course_id);
+        if (!c) continue;
+        if (!byCourse[c.id]) {
+          byCourse[c.id] = {
+            notes: 0,
+            questions: 0,
+            formats: 0,
+            lectures: 0,
+            papersWithContent: 0,
+          };
+        }
+        const ps = byPaper[p.id];
+        if (!ps) continue;
+        const totalItems = ps.notes + ps.questions + ps.formats + ps.lectures;
+        if (totalItems === 0) continue;
+
+        byCourse[c.id].notes += ps.notes;
+        byCourse[c.id].questions += ps.questions;
+        byCourse[c.id].formats += ps.formats;
+        byCourse[c.id].lectures += ps.lectures;
+        byCourse[c.id].papersWithContent += 1;
+
+        readyPapers.push({
+          courseId: c.id,
+          courseSlug: c.slug,
+          courseName: c.short_name,
+          paperId: p.id,
+          paperSlug: p.slug,
+          paperCode: p.code,
+          paperTitle: p.title,
+          ...ps,
+          totalItems,
+        });
+      }
+
+      readyPapers.sort(
+        (a, b) =>
+          b.notes - a.notes ||
+          b.totalItems - a.totalItems ||
+          a.paperTitle.localeCompare(b.paperTitle)
+      );
+
+      return { byPaper, byCourse, readyPapers };
+    } catch {
+      return { byPaper: {}, byCourse: {}, readyPapers: [] };
+    }
+  },
+  ["public-detailed-coverage"],
+  { tags: [PUBLIC_CACHE_TAG], revalidate: PUBLIC_REVALIDATE_SECONDS }
+);
