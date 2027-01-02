@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { recordUserAuditLog } from "@/lib/supabase/audit";
 import { getSafeNextPath } from "@/lib/validation";
 
 export async function GET(request: NextRequest) {
@@ -28,14 +29,29 @@ export async function GET(request: NextRequest) {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("role, onboarding_completed")
+    .select("role, full_name, onboarding_completed")
     .eq("id", user.id)
     .maybeSingle();
+
+  if (profile?.role === "admin" || profile?.role === "moderator") {
+    await recordUserAuditLog({
+      userId: user.id,
+      userEmail: user.email,
+      userName: profile.full_name || user.email,
+      role: profile.role,
+      action: "login",
+      resourceType: "user",
+      resourceId: user.id,
+      resourceTitle: user.email || profile.full_name || "Admin login",
+      changes: { method: "oauth_or_magic_link" },
+      request,
+    });
+  }
 
   // Honour safe explicit next path if the user has permission for it.
   if (requestedNext) {
     const safeNext = getSafeNextPath(requestedNext, "/dashboard");
-    if (safeNext.startsWith("/admin") && profile?.role !== "admin") {
+    if (safeNext.startsWith("/admin") && profile?.role !== "admin" && profile?.role !== "moderator") {
       return NextResponse.redirect(`${origin}/dashboard?denied=admin`);
     }
     return NextResponse.redirect(`${origin}${safeNext}`);
@@ -43,6 +59,10 @@ export async function GET(request: NextRequest) {
 
   if (profile?.role === "admin") {
     return NextResponse.redirect(`${origin}/admin`);
+  }
+
+  if (profile?.role === "moderator") {
+    return NextResponse.redirect(`${origin}/admin/submissions`);
   }
 
   if (!profile?.onboarding_completed) {

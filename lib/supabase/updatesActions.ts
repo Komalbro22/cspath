@@ -2,6 +2,8 @@
 
 import { revalidatePath, revalidateTag } from "next/cache";
 import { createClient } from "./server";
+import { recordUserAuditLog } from "./audit";
+import { computeFieldDiff, snapshotForCreate, snapshotForDelete } from "@/lib/audit";
 import { PUBLIC_CACHE_TAG } from "./publicCache";
 import { sanitizeStudyHtml } from "@/lib/sanitizeStudyNote";
 import {
@@ -23,7 +25,7 @@ async function requireAdmin() {
 
   const { data: profile, error } = await supabase
     .from("profiles")
-    .select("role, is_blocked")
+    .select("role, is_blocked, full_name")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -31,7 +33,7 @@ async function requireAdmin() {
     throw new Error("Admin access required.");
   }
 
-  return { supabase, user };
+  return { supabase, user, actorName: profile.full_name || user.email || "Admin" };
 }
 
 function revalidateUpdatePaths(slug?: string) {
@@ -41,6 +43,7 @@ function revalidateUpdatePaths(slug?: string) {
   revalidatePath("/updates/rss.xml");
   revalidatePath("/sitemap.xml");
   revalidatePath("/admin/updates");
+  revalidatePath("/admin/audit");
   if (slug) revalidatePath(`/updates/${slug}`);
 }
 
@@ -76,7 +79,7 @@ export async function saveUpdateAction(input: {
   featuredImageUrl?: string | null;
 }): Promise<{ ok?: boolean; error?: string; message?: string; slug?: string }> {
   try {
-    const { supabase, user } = await requireAdmin();
+    const { supabase, user, actorName } = await requireAdmin();
 
     const title = input.title.trim();
     if (title.length < 5 || title.length > 180) {
@@ -116,7 +119,8 @@ export async function saveUpdateAction(input: {
       return { error: "Featured image URL must be a valid http(s) URL." };
     }
 
-    const status = input.status === "published" ? "published" : "draft";
+    const status: "draft" | "published" =
+      input.status === "published" ? "published" : "draft";
     const faq = normalizeFaqItems(input.faq);
     const keyDates = normalizeKeyDates(input.keyDates);
     const internalLinks = normalizeInternalLinks(input.internalLinks);
@@ -126,7 +130,7 @@ export async function saveUpdateAction(input: {
 
       const { data: existing } = await supabase
         .from("updates")
-        .select("slug, status, published_at")
+        .select("*")
         .eq("id", input.id)
         .maybeSingle();
 
@@ -145,31 +149,55 @@ export async function saveUpdateAction(input: {
           ? existing.published_at ?? new Date().toISOString()
           : existing.published_at;
 
-      const { error } = await supabase
+      const patchPayload = {
+        slug: cleanSlug,
+        title,
+        summary: input.summary.trim().slice(0, 360),
+        quick_answer: input.quickAnswer.trim().slice(0, 600),
+        body_html: sanitizedBody,
+        category: input.category,
+        course_tag: input.courseTag,
+        source_name: sourceName,
+        source_url: sourceUrl,
+        published_at: publishedAt,
+        author_name: input.authorName.trim().slice(0, 120) || "CS Path Editorial",
+        seo_title: input.seoTitle.trim().slice(0, 75),
+        seo_description: input.seoDescription.trim().slice(0, 180),
+        faq: faq as unknown as Json,
+        key_dates: keyDates as unknown as Json,
+        internal_links: internalLinks as unknown as Json,
+        status,
+        featured_image_url: imgUrl || null,
+      };
+
+      const { data: updated, error } = await supabase
         .from("updates")
-        .update({
-          slug: cleanSlug,
-          title,
-          summary: input.summary.trim().slice(0, 360),
-          quick_answer: input.quickAnswer.trim().slice(0, 600),
-          body_html: sanitizedBody,
-          category: input.category,
-          course_tag: input.courseTag,
-          source_name: sourceName,
-          source_url: sourceUrl,
-          published_at: publishedAt,
-          author_name: input.authorName.trim().slice(0, 120) || "CS Path Editorial",
-          seo_title: input.seoTitle.trim().slice(0, 75),
-          seo_description: input.seoDescription.trim().slice(0, 180),
-          faq: faq as unknown as Json,
-          key_dates: keyDates as unknown as Json,
-          internal_links: internalLinks as unknown as Json,
-          status,
-          featured_image_url: imgUrl || null,
-        })
-        .eq("id", input.id);
+        .update(patchPayload)
+        .eq("id", input.id)
+        .select("*")
+        .single();
 
       if (error) return { error: error.message };
+
+      await recordUserAuditLog({
+        userId: user.id,
+        userEmail: user.email,
+        userName: actorName,
+        role: "admin",
+        action:
+          existing.status !== status
+            ? status === "published"
+              ? "publish"
+              : "unpublish"
+            : "update",
+        resourceType: "update",
+        resourceId: input.id,
+        resourceTitle: title,
+        changes: computeFieldDiff(
+          existing as unknown as Record<string, unknown>,
+          (updated ?? patchPayload) as unknown as Record<string, unknown>
+        ),
+      });
 
       revalidateUpdatePaths(cleanSlug);
       if (existing.slug !== cleanSlug) revalidateUpdatePaths(existing.slug);
@@ -183,7 +211,7 @@ export async function saveUpdateAction(input: {
       };
     }
 
-    const { error } = await supabase.from("updates").insert({
+    const insertPayload = {
       slug: cleanSlug,
       title,
       summary: input.summary.trim().slice(0, 360),
@@ -203,9 +231,27 @@ export async function saveUpdateAction(input: {
       status,
       featured_image_url: imgUrl || null,
       created_by: user.id,
-    });
+    };
+
+    const { data: created, error } = await supabase
+      .from("updates")
+      .insert(insertPayload)
+      .select("*")
+      .single();
 
     if (error) return { error: error.message };
+
+    await recordUserAuditLog({
+      userId: user.id,
+      userEmail: user.email,
+      userName: actorName,
+      role: "admin",
+      action: "create",
+      resourceType: "update",
+      resourceId: created?.id ?? null,
+      resourceTitle: title,
+      changes: snapshotForCreate((created ?? insertPayload) as unknown as Record<string, unknown>),
+    });
 
     revalidateUpdatePaths(cleanSlug);
     return {
@@ -224,12 +270,12 @@ export async function toggleUpdateStatusAction(
   nextStatus: "draft" | "published"
 ): Promise<{ ok?: boolean; error?: string; message?: string }> {
   try {
-    const { supabase } = await requireAdmin();
+    const { supabase, user, actorName } = await requireAdmin();
     if (!isUuid(id)) return { error: "Invalid update ID." };
 
     const { data: existing } = await supabase
       .from("updates")
-      .select("published_at")
+      .select("title, status, published_at")
       .eq("id", id)
       .maybeSingle();
 
@@ -245,6 +291,19 @@ export async function toggleUpdateStatusAction(
       .eq("id", id);
 
     if (error) return { error: error.message };
+
+    await recordUserAuditLog({
+      userId: user.id,
+      userEmail: user.email,
+      userName: actorName,
+      role: "admin",
+      action: nextStatus === "published" ? "publish" : "unpublish",
+      resourceType: "update",
+      resourceId: id,
+      resourceTitle: existing?.title || slug,
+      changes: { status: { old: existing?.status ?? null, new: nextStatus } },
+    });
+
     revalidateUpdatePaths(slug);
     return {
       ok: true,
@@ -260,11 +319,31 @@ export async function deleteUpdateAction(
   slug: string
 ): Promise<{ ok?: boolean; error?: string; message?: string }> {
   try {
-    const { supabase } = await requireAdmin();
+    const { supabase, user, actorName } = await requireAdmin();
     if (!isUuid(id)) return { error: "Invalid update ID." };
+
+    const { data: existing } = await supabase
+      .from("updates")
+      .select("id, slug, title, category, course_tag, status")
+      .eq("id", id)
+      .maybeSingle();
 
     const { error } = await supabase.from("updates").delete().eq("id", id);
     if (error) return { error: error.message };
+
+    await recordUserAuditLog({
+      userId: user.id,
+      userEmail: user.email,
+      userName: actorName,
+      role: "admin",
+      action: "delete",
+      resourceType: "update",
+      resourceId: id,
+      resourceTitle: existing?.title || slug,
+      changes: existing
+        ? snapshotForDelete(existing as unknown as Record<string, unknown>)
+        : { slug },
+    });
 
     revalidateUpdatePaths(slug);
     return { ok: true, message: "Update deleted." };

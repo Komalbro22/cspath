@@ -193,7 +193,8 @@ export async function POST(
       "submission",
       id,
       `${decision === "approve" ? "Approved" : "Rejected"} ${sub.kind} submission "${sub.title}"`,
-      { decision, reason: reason || null, created_lecture_id: createdLectureId, points_awarded: pointsAwarded }
+      { decision, reason: reason || null, created_lecture_id: createdLectureId, points_awarded: pointsAwarded },
+      { request, resourceTitle: sub.title }
     );
 
     return {

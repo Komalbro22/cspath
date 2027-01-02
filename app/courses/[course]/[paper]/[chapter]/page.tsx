@@ -20,6 +20,11 @@ import { ReportButton } from "@/components/ReportButton";
 import { SuggestLectureButton } from "@/components/SuggestLectureButton";
 import { RelatedUpdatesBox } from "@/components/RelatedUpdatesBox";
 import { formatBytes } from "@/lib/format";
+import {
+  UPDATE_NOTE_TYPE_META,
+  getFreshnessBadgeMeta,
+  parseStoredUpdateNotes,
+} from "@/lib/lectureNotes";
 import { type ChapterProgressStatus } from "@/lib/progress";
 import { getAuthContext } from "@/lib/supabase/queries";
 import { resolveChapterBySlugs } from "@/lib/supabase/chapterQueries";
@@ -86,6 +91,10 @@ export default async function ChapterOverviewPage({ params }: PageProps) {
       | "duration_minutes"
       | "start_seconds"
       | "end_seconds"
+      | "freshness_status"
+      | "attempt_label"
+      | "coverage_note"
+      | "update_notes"
       | "suggested_by_name"
     >
   > = [];
@@ -112,7 +121,9 @@ export default async function ChapterOverviewPage({ params }: PageProps) {
     const [lecRes, noteRes, commRes] = await Promise.all([
       supabase
         .from("lectures")
-        .select("id, title, youtube_id, faculty, duration_minutes, start_seconds, end_seconds, suggested_by_name")
+        .select(
+          "id, title, youtube_id, faculty, duration_minutes, start_seconds, end_seconds, freshness_status, attempt_label, coverage_note, update_notes, suggested_by_name"
+        )
         .eq("chapter_id", ctx.chapter.id)
         .order("sort_order", { ascending: true })
         .order("created_at", { ascending: true }),
@@ -130,16 +141,36 @@ export default async function ChapterOverviewPage({ params }: PageProps) {
     if (lecRes.error) {
       const fb = await supabase
         .from("lectures")
-        .select("id, title, youtube_id, faculty, duration_minutes")
+        .select("id, title, youtube_id, faculty, duration_minutes, start_seconds, end_seconds, suggested_by_name")
         .eq("chapter_id", ctx.chapter.id)
         .order("sort_order", { ascending: true })
         .order("created_at", { ascending: true });
-      lectureList = (fb.data ?? []).map((l) => ({
-        ...l,
-        start_seconds: null,
-        end_seconds: null,
-        suggested_by_name: null,
-      }));
+      if (!fb.error) {
+        lectureList = (fb.data ?? []).map((l) => ({
+          ...l,
+          freshness_status: "unknown",
+          attempt_label: null,
+          coverage_note: "",
+          update_notes: [],
+        }));
+      } else {
+        const fb2 = await supabase
+          .from("lectures")
+          .select("id, title, youtube_id, faculty, duration_minutes")
+          .eq("chapter_id", ctx.chapter.id)
+          .order("sort_order", { ascending: true })
+          .order("created_at", { ascending: true });
+        lectureList = (fb2.data ?? []).map((l) => ({
+          ...l,
+          start_seconds: null,
+          end_seconds: null,
+          freshness_status: "unknown",
+          attempt_label: null,
+          coverage_note: "",
+          update_notes: [],
+          suggested_by_name: null,
+        }));
+      }
     } else {
       lectureList = lecRes.data ?? [];
     }
@@ -260,64 +291,143 @@ export default async function ChapterOverviewPage({ params }: PageProps) {
                   : "grid gap-5 md:grid-cols-2"
               }
             >
-              {lectureList.map((lec) => (
-                <article
-                  key={lec.id}
-                  className="overflow-hidden rounded-3xl border border-border bg-surface"
-                >
-                  <div className="aspect-video w-full bg-black">
-                    <iframe
-                      src={buildYouTubeEmbedUrl(
-                        lec.youtube_id,
-                        lec.start_seconds,
-                        lec.end_seconds
-                      )}
-                      title={lec.title}
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                      allowFullScreen
-                      loading="lazy"
-                      className="h-full w-full border-0"
-                    />
-                  </div>
-                  <div className="flex items-start justify-between gap-3 p-4 sm:p-5">
-                    <div className="space-y-1 min-w-0">
-                      <h3 className="text-base font-bold text-ink">{lec.title}</h3>
-                      <p className="flex flex-wrap items-center gap-2.5 text-xs text-ink-muted">
-                        {lec.faculty && <span>{lec.faculty}</span>}
-                        {lec.duration_minutes && (
-                          <span className="inline-flex items-center gap-1 tabular-nums">
-                            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                            {lec.duration_minutes} min
-                          </span>
+              {lectureList.map((lec) => {
+                const badge = getFreshnessBadgeMeta(
+                  lec.freshness_status,
+                  lec.attempt_label
+                );
+                const updateNotes = parseStoredUpdateNotes(lec.update_notes);
+                const coverageNote = lec.coverage_note?.trim() ?? "";
+
+                return (
+                  <article
+                    key={lec.id}
+                    className="overflow-hidden rounded-3xl border border-border bg-surface"
+                  >
+                    <div className="aspect-video w-full bg-black">
+                      <iframe
+                        src={buildYouTubeEmbedUrl(
+                          lec.youtube_id,
+                          lec.start_seconds,
+                          lec.end_seconds
                         )}
-                        {(lec.start_seconds || lec.end_seconds) && (
-                          <span className="rounded-md bg-primary-soft px-2 py-0.5 text-[11px] font-semibold text-primary-text tabular-nums">
-                            {lec.start_seconds && lec.end_seconds
-                              ? `Clip: ${formatSecondsToTimestamp(lec.start_seconds)} – ${formatSecondsToTimestamp(lec.end_seconds)}`
-                              : lec.start_seconds
-                                ? `Starts at ${formatSecondsToTimestamp(lec.start_seconds)}`
-                                : `Ends at ${formatSecondsToTimestamp(lec.end_seconds!)}`}
-                          </span>
-                        )}
-                      </p>
-                      {lec.suggested_by_name && (
-                        <p className="text-[11px] font-medium text-ink-muted">
-                          Suggested by{" "}
-                          <span className="font-semibold text-ink">
-                            {lec.suggested_by_name}
-                          </span>
-                        </p>
+                        title={lec.title}
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowFullScreen
+                        loading="lazy"
+                        className="h-full w-full border-0"
+                      />
+                    </div>
+                    <div className="space-y-3 p-4 sm:p-5">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="space-y-1.5 min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold leading-snug ${badge.className}`}
+                            >
+                              {badge.label}
+                            </span>
+                          </div>
+                          <h3 className="text-base font-bold text-ink">{lec.title}</h3>
+                          {coverageNote && (
+                            <p className="text-xs leading-relaxed text-ink-muted">
+                              {coverageNote}
+                            </p>
+                          )}
+                          <p className="flex flex-wrap items-center gap-2.5 text-xs text-ink-muted">
+                            {lec.faculty && <span>{lec.faculty}</span>}
+                            {lec.duration_minutes && (
+                              <span className="inline-flex items-center gap-1 tabular-nums">
+                                <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                                {lec.duration_minutes} min
+                              </span>
+                            )}
+                            {(lec.start_seconds || lec.end_seconds) && (
+                              <span className="rounded-md bg-primary-soft px-2 py-0.5 text-[11px] font-semibold text-primary-text tabular-nums">
+                                {lec.start_seconds && lec.end_seconds
+                                  ? `Clip: ${formatSecondsToTimestamp(lec.start_seconds)} – ${formatSecondsToTimestamp(lec.end_seconds)}`
+                                  : lec.start_seconds
+                                    ? `Starts at ${formatSecondsToTimestamp(lec.start_seconds)}`
+                                    : `Ends at ${formatSecondsToTimestamp(lec.end_seconds!)}`}
+                              </span>
+                            )}
+                          </p>
+                          {lec.suggested_by_name && (
+                            <p className="text-[11px] font-medium text-ink-muted">
+                              Suggested by{" "}
+                              <span className="font-semibold text-ink">
+                                {lec.suggested_by_name}
+                              </span>
+                            </p>
+                          )}
+                        </div>
+                        <ReportButton
+                          itemType="lecture"
+                          itemId={lec.id}
+                          itemTitle={lec.title}
+                          signedIn={ctx.hasSignedInUser}
+                        />
+                      </div>
+
+                      {updateNotes.length > 0 && (
+                        <details className="group rounded-2xl border border-amber-200 bg-amber-50/50 dark:border-amber-800/70 dark:bg-amber-950/30">
+                          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2.5 text-xs font-bold text-amber-950 dark:text-amber-200">
+                            <span>
+                              ⚠️ Updates &amp; missing points ({updateNotes.length})
+                            </span>
+                            <span className="text-[11px] font-semibold opacity-75 group-open:hidden">
+                              View
+                            </span>
+                            <span className="hidden text-[11px] font-semibold opacity-75 group-open:inline">
+                              Hide
+                            </span>
+                          </summary>
+                          <ul className="space-y-2 border-t border-amber-200/80 p-3 dark:border-amber-800/60">
+                            {updateNotes.map((note, idx) => {
+                              const meta = UPDATE_NOTE_TYPE_META[note.type];
+                              return (
+                                <li
+                                  key={idx}
+                                  className={`rounded-xl border px-3 py-2.5 text-xs space-y-1 ${meta.className}`}
+                                >
+                                  <p className="flex flex-wrap items-center gap-1.5 font-semibold">
+                                    <span aria-hidden="true">{meta.icon}</span>
+                                    <span>{meta.label}</span>
+                                  </p>
+                                  <p className="font-bold text-ink">{note.title}</p>
+                                  <p className="leading-relaxed text-ink/90 whitespace-pre-line">
+                                    {note.detail}
+                                  </p>
+                                  {(note.effective_from || note.source_url || note.source_name) && (
+                                    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-[11px] text-ink-muted">
+                                      {note.effective_from && (
+                                        <span>Effective: {note.effective_from}</span>
+                                      )}
+                                      {note.source_url ? (
+                                        <a
+                                          href={note.source_url}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="inline-flex items-center gap-1 font-semibold text-primary-text hover:underline"
+                                        >
+                                          {note.source_name || "Official source"}
+                                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                                        </a>
+                                      ) : note.source_name ? (
+                                        <span>Source: {note.source_name}</span>
+                                      ) : null}
+                                    </p>
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </details>
                       )}
                     </div>
-                    <ReportButton
-                      itemType="lecture"
-                      itemId={lec.id}
-                      itemTitle={lec.title}
-                      signedIn={ctx.hasSignedInUser}
-                    />
-                  </div>
-                </article>
-              ))}
+                  </article>
+                );
+              })}
             </div>
           )}
         </section>

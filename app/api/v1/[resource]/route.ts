@@ -53,7 +53,14 @@ export async function POST(request: NextRequest, { params }: RouteCtx) {
         `api.${resource}.create`,
         resource,
         out.auditTargetId ?? null,
-        out.auditSummary ?? `Created ${resource} via API`
+        out.auditSummary ?? `Created ${resource} via API`,
+        {},
+        {
+          request,
+          auditAction: "create",
+          resourceTitle: out.auditTitle ?? out.auditSummary ?? resource,
+          changes: out.auditChanges,
+        }
       );
     }
     return { status: out.status, body: out.body };

@@ -31,11 +31,14 @@ Scoped, audited REST API built for **Muse AI** and automation — without ever e
 | `formats:read` / `formats:write` | Drafting formats (`/formats`) |
 | `quiz_questions:read` / `quiz_questions:write` | 4-option MCQs (graded server-side) |
 | `lectures:read` / `lectures:write` | YouTube lectures (video ID only + optional start/end clips) |
+| `lectures:freshness` | Set `freshness_status`, `attempt_label`, and `coverage_note` on any lecture |
+| `lectures:update_notes` | Add, edit, append (`POST`), or remove (`DELETE`) `update_notes` on any lecture |
 | `updates:read` / `updates:write` | Verified ICSI updates / blog (`source_url` mandatory, FAQ + Key Dates + Internal Links) |
 | `submissions:read` / `submissions:write` | Read community queue (no emails) & approve/reject (`approve` creates live lecture + awards points + syncs role) |
 | `reports:read` / `reports:write` | Read reported content (no emails) & resolve `keep`/`remove` (optional `helpful_report: true` awards `+5` pts; `remove` revokes abuse points) |
 | `contributors:read` / `contributors:write` | Read `/contributors` leaderboard & `contributor_points` ledger, and append ledger entries (`POST`) |
 | `roles:write` | Grant/revoke `student`, `contributor`, `top_contributor`, `moderator` (`admin` is SQL-only) |
+| `audit:read` | Read-only access to the append-only audit trail (`GET /api/v1/audit-logs`) |
 | `analytics:read` | Aggregate content, student, moderation, community & quiz stats (zero PII) |
 | `admin:*` | Full wildcard across all scopes above |
 
@@ -54,6 +57,15 @@ Scoped, audited REST API built for **Muse AI** and automation — without ever e
 - `POST /api/v1/:resource` — create (or upsert by `chapter_id` for `study_notes`); supports `Idempotency-Key`
 - `GET /api/v1/:resource/:id` — full single item by UUID
 - `PATCH /api/v1/:resource/:id` — partial update
+
+### Lecture Freshness & Update Notes
+- `GET /api/v1/lectures?freshness_status=unknown` (`lectures:read`) — returns `freshness_status`, `attempt_label`, `coverage_note`, `update_notes`; valid filter values: `latest`, `mostly_latest`, `outdated_points`, `unknown` (`422` on invalid)
+- `PATCH /api/v1/lectures/:id` — updates core fields (`lectures:write`), freshness/attempt/coverage (`lectures:freshness`), and/or full `update_notes` array (`lectures:update_notes`, max 20 items, `source_url` must be `https://`)
+- `POST /api/v1/lectures/:id/update-notes` (`lectures:update_notes`, supports `Idempotency-Key`) — appends one note object without overwriting existing human notes
+- `DELETE /api/v1/lectures/:id/update-notes/:index` (`lectures:update_notes`) — removes one note by 0-based index
+
+### Audit Trail (Read-Only)
+- `GET /api/v1/audit-logs` (`audit:read`) — returns append-only events newest first. Filters: `actor_email`, `actor_type` (`admin|moderator|contributor|student|api_key|system`), `api_key_name`, `action`, `resource_type`, `resource_id`, `from`, `to` (YYYY-MM-DD in IST or ISO), `search` (resource title), `page`, `page_size` (max 100). Keys without `audit:read` receive `403`.
 
 ### Community Moderation, Points & Roles
 - `GET /api/v1/submissions?status=pending|approved|rejected|hidden|all&kind=lecture|pdf|link|all&flagged_spam=true&chapter_id=<uuid>` (`submissions:read`)
@@ -132,4 +144,35 @@ curl -X PATCH "https://www.cspath.in/api/v1/users/<USER_UUID>/role" \
   -H "Authorization: Bearer $CSPATH_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{ "role": "moderator", "reason": "Consistent quality reviews" }'
+
+# 6. Find lectures whose freshness hasn't been checked yet
+curl -H "Authorization: Bearer $CSPATH_API_KEY" \
+  "https://www.cspath.in/api/v1/lectures?freshness_status=unknown"
+
+# 7. Mark a lecture outdated & append an update note without overwriting human notes
+curl -X PATCH "https://www.cspath.in/api/v1/lectures/<LECTURE_UUID>" \
+  -H "Authorization: Bearer $CSPATH_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "freshness_status": "outdated_points",
+    "attempt_label": "June 2026",
+    "coverage_note": "Theory complete — amended limits updated below"
+  }'
+
+curl -X POST "https://www.cspath.in/api/v1/lectures/<LECTURE_UUID>/update-notes" \
+  -H "Authorization: Bearer $CSPATH_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: lec-note-2027-001" \
+  -d '{
+    "type": "provision_removed",
+    "title": "Old threshold removed",
+    "detail": "Amended by ICSI Dec 2026 supplement — do not quote the old figure in the exam.",
+    "effective_from": "Dec 2026 attempt",
+    "source_name": "ICSI Supplement Dec 2026",
+    "source_url": "https://www.icsi.edu/"
+  }'
+
+# 8. Read audit logs filtered by AI key actions or a specific admin email
+curl -H "Authorization: Bearer $CSPATH_API_KEY" \
+  "https://www.cspath.in/api/v1/audit-logs?actor_type=api_key&page_size=25"
 ```

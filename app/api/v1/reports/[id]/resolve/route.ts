@@ -160,10 +160,11 @@ export async function POST(
       admin,
       auth.key,
       `api.reports.${resolution}`,
-      rep.item_type,
-      rep.item_id,
+      "report",
+      id,
       `Resolved ${rep.kind} report on ${rep.item_type}: ${resolution}`,
-      { report_id: id, resolution, helpful_report: helpfulReport, note: note || null, points_awarded: pointsAwarded, points_revoked: pointsRevoked }
+      { report_id: id, item_type: rep.item_type, item_id: rep.item_id, resolution, helpful_report: helpfulReport, note: note || null, points_awarded: pointsAwarded, points_revoked: pointsRevoked },
+      { request, resourceTitle: `${rep.kind} report (${rep.item_type})` }
     );
 
     return {

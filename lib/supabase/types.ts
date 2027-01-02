@@ -85,6 +85,10 @@ export type LectureRow = {
   duration_minutes: number | null;
   start_seconds?: number | null;
   end_seconds?: number | null;
+  freshness_status?: "latest" | "mostly_latest" | "outdated_points" | "unknown";
+  attempt_label?: string | null;
+  coverage_note?: string;
+  update_notes?: Json;
   hidden_by_report?: boolean;
   suggested_by_user_id?: string | null;
   suggested_by_name?: string | null;
@@ -429,6 +433,10 @@ export type Database = {
           duration_minutes?: number | null;
           start_seconds?: number | null;
           end_seconds?: number | null;
+          freshness_status?: "latest" | "mostly_latest" | "outdated_points" | "unknown";
+          attempt_label?: string | null;
+          coverage_note?: string;
+          update_notes?: Json;
           suggested_by_user_id?: string | null;
           suggested_by_name?: string | null;
           hidden_by_report?: boolean;
@@ -446,6 +454,10 @@ export type Database = {
           duration_minutes?: number | null;
           start_seconds?: number | null;
           end_seconds?: number | null;
+          freshness_status?: "latest" | "mostly_latest" | "outdated_points" | "unknown";
+          attempt_label?: string | null;
+          coverage_note?: string;
+          update_notes?: Json;
           hidden_by_report?: boolean;
           auto_hide_disabled?: boolean;
           sort_order?: number;
@@ -948,6 +960,44 @@ export type Database = {
         Update: {
           reason?: string;
         };
+        Relationships: [];
+      };
+      audit_logs: {
+        Row: {
+          id: string;
+          created_at: string;
+          actor_type: "admin" | "moderator" | "contributor" | "student" | "api_key" | "system";
+          actor_id: string | null;
+          actor_email: string | null;
+          actor_name: string | null;
+          api_key_id: string | null;
+          api_key_name: string | null;
+          action: "create" | "update" | "delete" | "publish" | "unpublish" | "approve" | "reject" | "role_change" | "login" | "other";
+          resource_type: string;
+          resource_id: string | null;
+          resource_title: string | null;
+          changes: Json;
+          ip_address: string | null;
+          user_agent: string | null;
+        };
+        Insert: {
+          id?: string;
+          created_at?: string;
+          actor_type: "admin" | "moderator" | "contributor" | "student" | "api_key" | "system";
+          actor_id?: string | null;
+          actor_email?: string | null;
+          actor_name?: string | null;
+          api_key_id?: string | null;
+          api_key_name?: string | null;
+          action: "create" | "update" | "delete" | "publish" | "unpublish" | "approve" | "reject" | "role_change" | "login" | "other";
+          resource_type: string;
+          resource_id?: string | null;
+          resource_title?: string | null;
+          changes?: Json;
+          ip_address?: string | null;
+          user_agent?: string | null;
+        };
+        Update: never;
         Relationships: [];
       };
     };

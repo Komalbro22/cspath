@@ -2,8 +2,18 @@
 
 import { revalidatePath, revalidateTag } from "next/cache";
 import { createClient } from "./server";
+import { recordUserAuditLog } from "./audit";
 import { PUBLIC_CACHE_TAG } from "./publicCache";
+import { computeFieldDiff, snapshotForCreate, snapshotForDelete } from "@/lib/audit";
+import {
+  isFreshnessStatus,
+  normalizeAttemptLabel,
+  normalizeCoverageNote,
+  validateUpdateNotesArray,
+  type FreshnessStatus,
+} from "@/lib/lectureNotes";
 import { fetchYouTubeDurationSeconds } from "@/lib/youtubeMeta";
+import type { Json } from "./types";
 import {
   isUuid,
   isValidHttpUrl,
@@ -27,7 +37,7 @@ async function requireAdmin() {
 
   const { data: profile, error } = await supabase
     .from("profiles")
-    .select("role")
+    .select("role, full_name")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -35,7 +45,7 @@ async function requireAdmin() {
     throw new Error("Admin access required.");
   }
 
-  return { supabase, user };
+  return { supabase, user, actorName: profile.full_name || user.email || "Admin" };
 }
 
 function formatDbError(err: { code?: string; message: string }, context = ""): string {
@@ -74,6 +84,7 @@ function revalidateAll(extraPaths: string[] = []) {
     "/admin",
     "/admin/courses",
     "/admin/attempts",
+    "/admin/audit",
     ...extraPaths,
   ];
   for (const p of paths) {
@@ -191,15 +202,27 @@ export async function toggleCoursePublishedAction(
   nextPublished: boolean
 ): Promise<ActionResult> {
   try {
-    const { supabase } = await requireAdmin();
+    const { supabase, user, actorName } = await requireAdmin();
     if (!isUuid(id)) return { error: "Invalid course ID." };
 
+    const { data: before } = await supabase.from("courses").select("name").eq("id", id).maybeSingle();
     const { error } = await supabase
       .from("courses")
       .update({ published: nextPublished })
       .eq("id", id);
 
     if (error) return { error: formatDbError(error) };
+    await recordUserAuditLog({
+      userId: user.id,
+      userEmail: user.email,
+      userName: actorName,
+      role: "admin",
+      action: nextPublished ? "publish" : "unpublish",
+      resourceType: "course",
+      resourceId: id,
+      resourceTitle: before?.name || id,
+      changes: { published: { old: !nextPublished, new: nextPublished } },
+    });
     revalidateAll([`/admin/courses/${id}`]);
     return { ok: true, message: nextPublished ? "Course published." : "Course moved to draft." };
   } catch (err) {
@@ -235,11 +258,23 @@ export async function toggleCourseHasGroupsAction(
 
 export async function deleteCourseAction(id: string): Promise<ActionResult> {
   try {
-    const { supabase } = await requireAdmin();
+    const { supabase, user, actorName } = await requireAdmin();
     if (!isUuid(id)) return { error: "Invalid course ID." };
 
+    const { data: before } = await supabase.from("courses").select("id, slug, name, short_name, published").eq("id", id).maybeSingle();
     const { error } = await supabase.from("courses").delete().eq("id", id);
     if (error) return { error: formatDbError(error, "course") };
+    await recordUserAuditLog({
+      userId: user.id,
+      userEmail: user.email,
+      userName: actorName,
+      role: "admin",
+      action: "delete",
+      resourceType: "course",
+      resourceId: id,
+      resourceTitle: before?.name || id,
+      changes: before ? snapshotForDelete(before as unknown as Record<string, unknown>) : {},
+    });
     revalidateAll();
     return { ok: true, message: "Course deleted." };
   } catch (err) {
@@ -451,15 +486,27 @@ export async function togglePaperPublishedAction(
   nextPublished: boolean
 ): Promise<ActionResult> {
   try {
-    const { supabase } = await requireAdmin();
+    const { supabase, user, actorName } = await requireAdmin();
     if (!isUuid(id)) return { error: "Invalid paper ID." };
 
+    const { data: before } = await supabase.from("papers").select("title").eq("id", id).maybeSingle();
     const { error } = await supabase
       .from("papers")
       .update({ published: nextPublished })
       .eq("id", id);
 
     if (error) return { error: formatDbError(error) };
+    await recordUserAuditLog({
+      userId: user.id,
+      userEmail: user.email,
+      userName: actorName,
+      role: "admin",
+      action: nextPublished ? "publish" : "unpublish",
+      resourceType: "paper",
+      resourceId: id,
+      resourceTitle: before?.title || id,
+      changes: { published: { old: !nextPublished, new: nextPublished } },
+    });
     revalidateAll([`/admin/courses/${courseId}`, `/admin/papers/${id}`]);
     return { ok: true, message: nextPublished ? "Paper published." : "Paper unpublished." };
   } catch (err) {
@@ -472,11 +519,23 @@ export async function deletePaperAction(
   courseId: string
 ): Promise<ActionResult> {
   try {
-    const { supabase } = await requireAdmin();
+    const { supabase, user, actorName } = await requireAdmin();
     if (!isUuid(id)) return { error: "Invalid paper ID." };
 
+    const { data: before } = await supabase.from("papers").select("id, course_id, code, title, slug, published").eq("id", id).maybeSingle();
     const { error } = await supabase.from("papers").delete().eq("id", id);
     if (error) return { error: formatDbError(error, "paper") };
+    await recordUserAuditLog({
+      userId: user.id,
+      userEmail: user.email,
+      userName: actorName,
+      role: "admin",
+      action: "delete",
+      resourceType: "paper",
+      resourceId: id,
+      resourceTitle: before?.title || id,
+      changes: before ? snapshotForDelete(before as unknown as Record<string, unknown>) : {},
+    });
     revalidateAll([`/admin/courses/${courseId}`]);
     return { ok: true, message: "Paper deleted." };
   } catch (err) {
@@ -562,11 +621,23 @@ export async function deleteAttemptAction(
   courseId: string
 ): Promise<ActionResult> {
   try {
-    const { supabase } = await requireAdmin();
+    const { supabase, user, actorName } = await requireAdmin();
     if (!isUuid(id)) return { error: "Invalid attempt ID." };
 
+    const { data: before } = await supabase.from("attempts").select("id, course_id, label, exam_start_date, published").eq("id", id).maybeSingle();
     const { error } = await supabase.from("attempts").delete().eq("id", id);
     if (error) return { error: formatDbError(error, "attempt") };
+    await recordUserAuditLog({
+      userId: user.id,
+      userEmail: user.email,
+      userName: actorName,
+      role: "admin",
+      action: "delete",
+      resourceType: "attempt",
+      resourceId: id,
+      resourceTitle: before?.label || id,
+      changes: before ? snapshotForDelete(before as unknown as Record<string, unknown>) : {},
+    });
     revalidateAll([`/admin/courses/${courseId}`]);
     return { ok: true, message: "Attempt deleted." };
   } catch (err) {
@@ -578,7 +649,7 @@ export async function deleteAttemptAction(
 
 export async function createChapterAction(formData: FormData): Promise<ActionResult> {
   try {
-    const { supabase } = await requireAdmin();
+    const { supabase, user, actorName } = await requireAdmin();
     const paper_id = String(formData.get("paper_id") ?? "");
     const title = String(formData.get("title") ?? "").trim();
     const slug = slugify(String(formData.get("slug") ?? "") || title);
@@ -604,17 +675,32 @@ export async function createChapterAction(formData: FormData): Promise<ActionRes
       .limit(1)
       .maybeSingle();
 
-    const { error } = await supabase.from("chapters").insert({
-      paper_id,
-      title,
-      slug,
-      effort_hours,
-      weightage,
-      sort_order: (last?.sort_order ?? 0) + 1,
-      published,
-    });
+    const { data: created, error } = await supabase
+      .from("chapters")
+      .insert({
+        paper_id,
+        title,
+        slug,
+        effort_hours,
+        weightage,
+        sort_order: (last?.sort_order ?? 0) + 1,
+        published,
+      })
+      .select("*")
+      .single();
 
     if (error) return { error: formatDbError(error, "chapter") };
+    await recordUserAuditLog({
+      userId: user.id,
+      userEmail: user.email,
+      userName: actorName,
+      role: "admin",
+      action: "create",
+      resourceType: "chapter",
+      resourceId: created?.id ?? null,
+      resourceTitle: title,
+      changes: created ? snapshotForCreate(created as unknown as Record<string, unknown>) : {},
+    });
     revalidateAll([`/admin/papers/${paper_id}`]);
     return { ok: true, message: "Chapter added." };
   } catch (err) {
@@ -690,7 +776,7 @@ export async function bulkCreateChaptersAction(formData: FormData): Promise<Acti
 
 export async function updateChapterAction(formData: FormData): Promise<ActionResult> {
   try {
-    const { supabase } = await requireAdmin();
+    const { supabase, user, actorName } = await requireAdmin();
     const id = String(formData.get("id") ?? "");
     const paper_id = String(formData.get("paper_id") ?? "");
     if (!isUuid(id)) return { error: "Invalid chapter ID." };
@@ -708,12 +794,34 @@ export async function updateChapterAction(formData: FormData): Promise<ActionRes
       return { error: "Weightage must be a whole number from 0 to 100." };
     }
 
-    const { error } = await supabase
+    const { data: before } = await supabase
+      .from("chapters")
+      .select("*")
+      .eq("id", id)
+      .maybeSingle();
+
+    const { data: updated, error } = await supabase
       .from("chapters")
       .update({ title, slug, effort_hours, weightage })
-      .eq("id", id);
+      .eq("id", id)
+      .select("*")
+      .single();
 
     if (error) return { error: formatDbError(error, "chapter") };
+    await recordUserAuditLog({
+      userId: user.id,
+      userEmail: user.email,
+      userName: actorName,
+      role: "admin",
+      action: "update",
+      resourceType: "chapter",
+      resourceId: id,
+      resourceTitle: title,
+      changes: computeFieldDiff(
+        before as unknown as Record<string, unknown>,
+        updated as unknown as Record<string, unknown>
+      ),
+    });
     revalidateAll([`/admin/papers/${paper_id}`, `/admin/chapters/${id}`]);
     return { ok: true, message: "Chapter updated." };
   } catch (err) {
@@ -727,8 +835,14 @@ export async function toggleChapterPublishedAction(
   nextPublished: boolean
 ): Promise<ActionResult> {
   try {
-    const { supabase } = await requireAdmin();
+    const { supabase, user, actorName } = await requireAdmin();
     if (!isUuid(id)) return { error: "Invalid chapter ID." };
+
+    const { data: before } = await supabase
+      .from("chapters")
+      .select("title")
+      .eq("id", id)
+      .maybeSingle();
 
     const { error } = await supabase
       .from("chapters")
@@ -736,6 +850,17 @@ export async function toggleChapterPublishedAction(
       .eq("id", id);
 
     if (error) return { error: formatDbError(error) };
+    await recordUserAuditLog({
+      userId: user.id,
+      userEmail: user.email,
+      userName: actorName,
+      role: "admin",
+      action: nextPublished ? "publish" : "unpublish",
+      resourceType: "chapter",
+      resourceId: id,
+      resourceTitle: before?.title || id,
+      changes: { published: { old: !nextPublished, new: nextPublished } },
+    });
     revalidateAll([`/admin/papers/${paperId}`, `/admin/chapters/${id}`]);
     return { ok: true, message: nextPublished ? "Chapter published." : "Chapter unpublished." };
   } catch (err) {
@@ -748,11 +873,28 @@ export async function deleteChapterAction(
   paperId: string
 ): Promise<ActionResult> {
   try {
-    const { supabase } = await requireAdmin();
+    const { supabase, user, actorName } = await requireAdmin();
     if (!isUuid(id)) return { error: "Invalid chapter ID." };
+
+    const { data: before } = await supabase
+      .from("chapters")
+      .select("id, paper_id, title, slug, published")
+      .eq("id", id)
+      .maybeSingle();
 
     const { error } = await supabase.from("chapters").delete().eq("id", id);
     if (error) return { error: formatDbError(error, "chapter") };
+    await recordUserAuditLog({
+      userId: user.id,
+      userEmail: user.email,
+      userName: actorName,
+      role: "admin",
+      action: "delete",
+      resourceType: "chapter",
+      resourceId: id,
+      resourceTitle: before?.title || id,
+      changes: before ? snapshotForDelete(before as unknown as Record<string, unknown>) : {},
+    });
     revalidateAll([`/admin/papers/${paperId}`]);
     return { ok: true, message: "Chapter deleted." };
   } catch (err) {
@@ -764,7 +906,7 @@ export async function deleteChapterAction(
 
 export async function createLectureAction(formData: FormData): Promise<ActionResult> {
   try {
-    const { supabase } = await requireAdmin();
+    const { supabase, user, actorName } = await requireAdmin();
     const chapter_id = String(formData.get("chapter_id") ?? "");
     const title = String(formData.get("title") ?? "").trim();
     const rawYouTube = String(formData.get("youtube_id") ?? "").trim();
@@ -772,7 +914,30 @@ export async function createLectureAction(formData: FormData): Promise<ActionRes
     const rawDuration = String(formData.get("duration_minutes") ?? "").trim();
     const rawStart = String(formData.get("start_time") ?? "").trim();
     const rawEnd = String(formData.get("end_time") ?? "").trim();
+    const rawFreshness = String(formData.get("freshness_status") ?? "unknown").trim();
+    const attempt_label = normalizeAttemptLabel(String(formData.get("attempt_label") ?? ""));
+    const coverage_note = normalizeCoverageNote(String(formData.get("coverage_note") ?? ""));
+    const rawUpdateNotes = String(formData.get("update_notes_json") ?? "[]").trim();
     const published = formData.get("published") === "on";
+
+    const freshness_status: FreshnessStatus = isFreshnessStatus(rawFreshness)
+      ? rawFreshness
+      : "unknown";
+
+    let update_notes: Json = [];
+    if (rawUpdateNotes) {
+      let parsedJson: unknown;
+      try {
+        parsedJson = JSON.parse(rawUpdateNotes);
+      } catch {
+        return { error: "Invalid update notes format." };
+      }
+      const validated = validateUpdateNotesArray(parsedJson);
+      if (!validated.ok) {
+        return { error: Object.values(validated.errors)[0] ?? "Invalid update note." };
+      }
+      update_notes = validated.notes as unknown as Json;
+    }
 
     const youtube_id = parseYouTubeId(rawYouTube);
     if (!isUuid(chapter_id) || !title || !youtube_id) {
@@ -831,26 +996,68 @@ export async function createLectureAction(formData: FormData): Promise<ActionRes
       published,
     };
 
-    let { error } = await supabase.from("lectures").insert({
+    const fullPayload = {
       ...basePayload,
       start_seconds,
       end_seconds,
-    });
+      freshness_status,
+      attempt_label,
+      coverage_note,
+      update_notes,
+    };
 
-    // Safe fallback if migration 20261231001000 hasn't been run yet.
+    let { data: created, error } = await supabase
+      .from("lectures")
+      .insert(fullPayload)
+      .select("*")
+      .single();
+
+    // Safe fallback if migration 20270102000100 hasn't been run yet.
+    if (
+      error &&
+      (error.message.includes("freshness_status") ||
+        error.message.includes("update_notes") ||
+        error.message.includes("coverage_note") ||
+        error.message.includes("attempt_label"))
+    ) {
+      const retry = await supabase
+        .from("lectures")
+        .insert({ ...basePayload, start_seconds, end_seconds })
+        .select("*")
+        .single();
+      created = retry.data;
+      error = retry.error;
+    }
+
     if (error && (error.message.includes("start_seconds") || error.message.includes("end_seconds"))) {
-      const retry = await supabase.from("lectures").insert(basePayload);
+      const retry = await supabase.from("lectures").insert(basePayload).select("*").single();
+      created = retry.data;
       error = retry.error;
       if (!error && (start_seconds !== null || end_seconds !== null)) {
         revalidateAll([`/admin/chapters/${chapter_id}`]);
         return {
           ok: true,
-          message: "Lecture added (run the latest SQL migration to enable start/end clip timestamps).",
+          message: "Lecture added (run the latest SQL migration to enable clip timestamps and freshness notes).",
         };
       }
     }
 
     if (error) return { error: formatDbError(error, "lecture") };
+
+    await recordUserAuditLog({
+      userId: user.id,
+      userEmail: user.email,
+      userName: actorName,
+      role: "admin",
+      action: "create",
+      resourceType: "lecture",
+      resourceId: created?.id ?? null,
+      resourceTitle: title,
+      changes: created
+        ? snapshotForCreate(created as unknown as Record<string, unknown>)
+        : snapshotForCreate(fullPayload as unknown as Record<string, unknown>),
+    });
+
     revalidateAll([`/admin/chapters/${chapter_id}`]);
     return {
       ok: true,
@@ -865,7 +1072,7 @@ export async function createLectureAction(formData: FormData): Promise<ActionRes
 
 export async function updateLectureAction(formData: FormData): Promise<ActionResult> {
   try {
-    const { supabase } = await requireAdmin();
+    const { supabase, user, actorName } = await requireAdmin();
     const id = String(formData.get("id") ?? "");
     const chapter_id = String(formData.get("chapter_id") ?? "");
     const title = String(formData.get("title") ?? "").trim();
@@ -875,9 +1082,32 @@ export async function updateLectureAction(formData: FormData): Promise<ActionRes
     const rawDuration = String(formData.get("duration_minutes") ?? "").trim();
     const rawStart = String(formData.get("start_time") ?? "").trim();
     const rawEnd = String(formData.get("end_time") ?? "").trim();
+    const rawFreshness = String(formData.get("freshness_status") ?? "unknown").trim();
+    const attempt_label = normalizeAttemptLabel(String(formData.get("attempt_label") ?? ""));
+    const coverage_note = normalizeCoverageNote(String(formData.get("coverage_note") ?? ""));
+    const rawUpdateNotes = String(formData.get("update_notes_json") ?? "[]").trim();
 
     if (!isUuid(id) || !title || !youtube_id) {
       return { error: "Title and a valid YouTube URL or 11-char ID are required." };
+    }
+
+    const freshness_status: FreshnessStatus = isFreshnessStatus(rawFreshness)
+      ? rawFreshness
+      : "unknown";
+
+    let update_notes: Json = [];
+    if (rawUpdateNotes) {
+      let parsedJson: unknown;
+      try {
+        parsedJson = JSON.parse(rawUpdateNotes);
+      } catch {
+        return { error: "Invalid update notes format." };
+      }
+      const validated = validateUpdateNotesArray(parsedJson);
+      if (!validated.ok) {
+        return { error: Object.values(validated.errors)[0] ?? "Invalid update note." };
+      }
+      update_notes = validated.notes as unknown as Json;
     }
 
     let start_seconds = rawStart ? parseTimestampToSeconds(rawStart) : null;
@@ -911,18 +1141,70 @@ export async function updateLectureAction(formData: FormData): Promise<ActionRes
       return { error: "Duration must be a positive number of minutes." };
     }
 
-    const basePayload = { title, youtube_id, faculty, duration_minutes };
-    let { error } = await supabase
+    const { data: before } = await supabase
       .from("lectures")
-      .update({ ...basePayload, start_seconds, end_seconds })
-      .eq("id", id);
+      .select("*")
+      .eq("id", id)
+      .maybeSingle();
+
+    const basePayload = { title, youtube_id, faculty, duration_minutes };
+    const fullPayload = {
+      ...basePayload,
+      start_seconds,
+      end_seconds,
+      freshness_status,
+      attempt_label,
+      coverage_note,
+      update_notes,
+    };
+
+    let { data: updated, error } = await supabase
+      .from("lectures")
+      .update(fullPayload)
+      .eq("id", id)
+      .select("*")
+      .single();
+
+    if (
+      error &&
+      (error.message.includes("freshness_status") ||
+        error.message.includes("update_notes") ||
+        error.message.includes("coverage_note") ||
+        error.message.includes("attempt_label"))
+    ) {
+      const retry = await supabase
+        .from("lectures")
+        .update({ ...basePayload, start_seconds, end_seconds })
+        .eq("id", id)
+        .select("*")
+        .single();
+      updated = retry.data;
+      error = retry.error;
+    }
 
     if (error && (error.message.includes("start_seconds") || error.message.includes("end_seconds"))) {
-      const retry = await supabase.from("lectures").update(basePayload).eq("id", id);
+      const retry = await supabase.from("lectures").update(basePayload).eq("id", id).select("*").single();
+      updated = retry.data;
       error = retry.error;
     }
 
     if (error) return { error: formatDbError(error, "lecture") };
+
+    await recordUserAuditLog({
+      userId: user.id,
+      userEmail: user.email,
+      userName: actorName,
+      role: "admin",
+      action: "update",
+      resourceType: "lecture",
+      resourceId: id,
+      resourceTitle: title,
+      changes: computeFieldDiff(
+        before as unknown as Record<string, unknown>,
+        (updated ?? fullPayload) as unknown as Record<string, unknown>
+      ),
+    });
+
     revalidateAll([`/admin/chapters/${chapter_id}`]);
     return {
       ok: true,
@@ -941,8 +1223,14 @@ export async function toggleLecturePublishedAction(
   nextPublished: boolean
 ): Promise<ActionResult> {
   try {
-    const { supabase } = await requireAdmin();
+    const { supabase, user, actorName } = await requireAdmin();
     if (!isUuid(id)) return { error: "Invalid lecture ID." };
+
+    const { data: before } = await supabase
+      .from("lectures")
+      .select("title")
+      .eq("id", id)
+      .maybeSingle();
 
     const { error } = await supabase
       .from("lectures")
@@ -950,6 +1238,17 @@ export async function toggleLecturePublishedAction(
       .eq("id", id);
 
     if (error) return { error: formatDbError(error) };
+    await recordUserAuditLog({
+      userId: user.id,
+      userEmail: user.email,
+      userName: actorName,
+      role: "admin",
+      action: nextPublished ? "publish" : "unpublish",
+      resourceType: "lecture",
+      resourceId: id,
+      resourceTitle: before?.title || id,
+      changes: { published: { old: !nextPublished, new: nextPublished } },
+    });
     revalidateAll([`/admin/chapters/${chapterId}`]);
     return { ok: true, message: nextPublished ? "Lecture published." : "Lecture unpublished." };
   } catch (err) {
@@ -962,11 +1261,28 @@ export async function deleteLectureAction(
   chapterId: string
 ): Promise<ActionResult> {
   try {
-    const { supabase } = await requireAdmin();
+    const { supabase, user, actorName } = await requireAdmin();
     if (!isUuid(id)) return { error: "Invalid lecture ID." };
+
+    const { data: before } = await supabase
+      .from("lectures")
+      .select("id, chapter_id, title, youtube_id, faculty, freshness_status, attempt_label, published")
+      .eq("id", id)
+      .maybeSingle();
 
     const { error } = await supabase.from("lectures").delete().eq("id", id);
     if (error) return { error: formatDbError(error, "lecture") };
+    await recordUserAuditLog({
+      userId: user.id,
+      userEmail: user.email,
+      userName: actorName,
+      role: "admin",
+      action: "delete",
+      resourceType: "lecture",
+      resourceId: id,
+      resourceTitle: before?.title || id,
+      changes: before ? snapshotForDelete(before as unknown as Record<string, unknown>) : {},
+    });
     revalidateAll([`/admin/chapters/${chapterId}`]);
     return { ok: true, message: "Lecture deleted." };
   } catch (err) {
@@ -978,7 +1294,7 @@ export async function deleteLectureAction(
 
 export async function createNoteAction(formData: FormData): Promise<ActionResult> {
   try {
-    const { supabase } = await requireAdmin();
+    const { supabase, user, actorName } = await requireAdmin();
     const chapter_id = String(formData.get("chapter_id") ?? "");
     const title = String(formData.get("title") ?? "").trim();
     const source_url = String(formData.get("source_url") ?? "").trim();
@@ -997,16 +1313,31 @@ export async function createNoteAction(formData: FormData): Promise<ActionResult
       .limit(1)
       .maybeSingle();
 
-    const { error } = await supabase.from("notes").insert({
-      chapter_id,
-      title,
-      source_url,
-      author,
-      sort_order: (last?.sort_order ?? 0) + 1,
-      published,
-    });
+    const { data: created, error } = await supabase
+      .from("notes")
+      .insert({
+        chapter_id,
+        title,
+        source_url,
+        author,
+        sort_order: (last?.sort_order ?? 0) + 1,
+        published,
+      })
+      .select("*")
+      .single();
 
     if (error) return { error: formatDbError(error, "note") };
+    await recordUserAuditLog({
+      userId: user.id,
+      userEmail: user.email,
+      userName: actorName,
+      role: "admin",
+      action: "create",
+      resourceType: "note",
+      resourceId: created?.id ?? null,
+      resourceTitle: title,
+      changes: created ? snapshotForCreate(created as unknown as Record<string, unknown>) : {},
+    });
     revalidateAll([`/admin/chapters/${chapter_id}`]);
     return { ok: true, message: "Note link added." };
   } catch (err) {
@@ -1016,7 +1347,7 @@ export async function createNoteAction(formData: FormData): Promise<ActionResult
 
 export async function updateNoteAction(formData: FormData): Promise<ActionResult> {
   try {
-    const { supabase } = await requireAdmin();
+    const { supabase, user, actorName } = await requireAdmin();
     const id = String(formData.get("id") ?? "");
     const chapter_id = String(formData.get("chapter_id") ?? "");
     const title = String(formData.get("title") ?? "").trim();
@@ -1027,12 +1358,29 @@ export async function updateNoteAction(formData: FormData): Promise<ActionResult
       return { error: "Title and a valid http(s) note URL are required." };
     }
 
-    const { error } = await supabase
+    const { data: before } = await supabase.from("notes").select("*").eq("id", id).maybeSingle();
+    const { data: updated, error } = await supabase
       .from("notes")
       .update({ title, source_url, author })
-      .eq("id", id);
+      .eq("id", id)
+      .select("*")
+      .single();
 
     if (error) return { error: formatDbError(error, "note") };
+    await recordUserAuditLog({
+      userId: user.id,
+      userEmail: user.email,
+      userName: actorName,
+      role: "admin",
+      action: "update",
+      resourceType: "note",
+      resourceId: id,
+      resourceTitle: title,
+      changes: computeFieldDiff(
+        before as unknown as Record<string, unknown>,
+        updated as unknown as Record<string, unknown>
+      ),
+    });
     revalidateAll([`/admin/chapters/${chapter_id}`]);
     return { ok: true, message: "Note link updated." };
   } catch (err) {
@@ -1046,15 +1394,27 @@ export async function toggleNotePublishedAction(
   nextPublished: boolean
 ): Promise<ActionResult> {
   try {
-    const { supabase } = await requireAdmin();
+    const { supabase, user, actorName } = await requireAdmin();
     if (!isUuid(id)) return { error: "Invalid note ID." };
 
+    const { data: before } = await supabase.from("notes").select("title").eq("id", id).maybeSingle();
     const { error } = await supabase
       .from("notes")
       .update({ published: nextPublished })
       .eq("id", id);
 
     if (error) return { error: formatDbError(error) };
+    await recordUserAuditLog({
+      userId: user.id,
+      userEmail: user.email,
+      userName: actorName,
+      role: "admin",
+      action: nextPublished ? "publish" : "unpublish",
+      resourceType: "note",
+      resourceId: id,
+      resourceTitle: before?.title || id,
+      changes: { published: { old: !nextPublished, new: nextPublished } },
+    });
     revalidateAll([`/admin/chapters/${chapterId}`]);
     return { ok: true, message: nextPublished ? "Note published." : "Note unpublished." };
   } catch (err) {
@@ -1067,11 +1427,28 @@ export async function deleteNoteAction(
   chapterId: string
 ): Promise<ActionResult> {
   try {
-    const { supabase } = await requireAdmin();
+    const { supabase, user, actorName } = await requireAdmin();
     if (!isUuid(id)) return { error: "Invalid note ID." };
+
+    const { data: before } = await supabase
+      .from("notes")
+      .select("id, chapter_id, title, source_url, author, published")
+      .eq("id", id)
+      .maybeSingle();
 
     const { error } = await supabase.from("notes").delete().eq("id", id);
     if (error) return { error: formatDbError(error, "note") };
+    await recordUserAuditLog({
+      userId: user.id,
+      userEmail: user.email,
+      userName: actorName,
+      role: "admin",
+      action: "delete",
+      resourceType: "note",
+      resourceId: id,
+      resourceTitle: before?.title || id,
+      changes: before ? snapshotForDelete(before as unknown as Record<string, unknown>) : {},
+    });
     revalidateAll([`/admin/chapters/${chapterId}`]);
     return { ok: true, message: "Note deleted." };
   } catch (err) {

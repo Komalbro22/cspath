@@ -2,6 +2,8 @@
 
 import { revalidatePath, revalidateTag } from "next/cache";
 import { createClient } from "./server";
+import { recordUserAuditLog } from "./audit";
+import { computeFieldDiff, snapshotForCreate, snapshotForDelete } from "@/lib/audit";
 import { PUBLIC_CACHE_TAG } from "./publicCache";
 import {
   isQuizDifficulty,
@@ -38,7 +40,7 @@ async function requireAdmin() {
 
   const { data: profile, error } = await supabase
     .from("profiles")
-    .select("role, is_blocked")
+    .select("role, is_blocked, full_name")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -46,7 +48,7 @@ async function requireAdmin() {
     throw new Error("Admin access required.");
   }
 
-  return { supabase, user };
+  return { supabase, user, actorName: profile.full_name || user.email || "Admin" };
 }
 
 function isMissingQuizTable(msg: string, code?: string) {
@@ -62,6 +64,7 @@ function isMissingQuizTable(msg: string, code?: string) {
 function revalidateQuizPaths(chapterId: string) {
   revalidateTag(PUBLIC_CACHE_TAG, { expire: 0 });
   revalidatePath(`/admin/chapters/${chapterId}`);
+  revalidatePath("/admin/audit");
   revalidatePath("/mistakes");
 }
 
@@ -132,7 +135,7 @@ export async function saveQuizQuestionAction(input: {
   published: boolean;
 }): Promise<QuizActionResult> {
   try {
-    const { supabase, user } = await requireAdmin();
+    const { supabase, user, actorName } = await requireAdmin();
     if (!isUuid(input.chapterId)) return { error: "Invalid chapter ID." };
 
     const opts = normalizeQuizOptions(input.options);
@@ -155,7 +158,12 @@ export async function saveQuizQuestionAction(input: {
 
     if (input.id) {
       if (!isUuid(input.id)) return { error: "Invalid question ID." };
-      const { error } = await supabase
+      const { data: before } = await supabase
+        .from("quiz_questions")
+        .select("*")
+        .eq("id", input.id)
+        .maybeSingle();
+      const { data: updated, error } = await supabase
         .from("quiz_questions")
         .update({
           question_html: qHtml,
@@ -167,7 +175,9 @@ export async function saveQuizQuestionAction(input: {
           source,
           published: Boolean(input.published),
         })
-        .eq("id", input.id);
+        .eq("id", input.id)
+        .select("*")
+        .single();
 
       if (error) {
         if (isMissingQuizTable(error.message, error.code)) {
@@ -175,6 +185,21 @@ export async function saveQuizQuestionAction(input: {
         }
         return { error: error.message };
       }
+
+      await recordUserAuditLog({
+        userId: user.id,
+        userEmail: user.email,
+        userName: actorName,
+        role: "admin",
+        action: "update",
+        resourceType: "quiz_question",
+        resourceId: input.id,
+        resourceTitle: source || "Quiz MCQ",
+        changes: computeFieldDiff(
+          before as unknown as Record<string, unknown>,
+          updated as unknown as Record<string, unknown>
+        ),
+      });
 
       revalidateQuizPaths(input.chapterId);
       return { ok: true, message: "Quiz question updated." };
@@ -190,19 +215,23 @@ export async function saveQuizQuestionAction(input: {
 
     const nextOrder = (last?.sort_order ?? 0) + 1;
 
-    const { error } = await supabase.from("quiz_questions").insert({
-      chapter_id: input.chapterId,
-      question_html: qHtml,
-      options: opts,
-      correct_index: input.correctIndex,
-      explanation_html: eHtml,
-      difficulty,
-      marks,
-      source,
-      published: Boolean(input.published),
-      sort_order: nextOrder,
-      created_by: user.id,
-    });
+    const { data: created, error } = await supabase
+      .from("quiz_questions")
+      .insert({
+        chapter_id: input.chapterId,
+        question_html: qHtml,
+        options: opts,
+        correct_index: input.correctIndex,
+        explanation_html: eHtml,
+        difficulty,
+        marks,
+        source,
+        published: Boolean(input.published),
+        sort_order: nextOrder,
+        created_by: user.id,
+      })
+      .select("*")
+      .single();
 
     if (error) {
       if (isMissingQuizTable(error.message, error.code)) {
@@ -210,6 +239,18 @@ export async function saveQuizQuestionAction(input: {
       }
       return { error: error.message };
     }
+
+    await recordUserAuditLog({
+      userId: user.id,
+      userEmail: user.email,
+      userName: actorName,
+      role: "admin",
+      action: "create",
+      resourceType: "quiz_question",
+      resourceId: created?.id ?? null,
+      resourceTitle: source || "Quiz MCQ",
+      changes: created ? snapshotForCreate(created as unknown as Record<string, unknown>) : {},
+    });
 
     revalidateQuizPaths(input.chapterId);
     return { ok: true, message: "Quiz question added." };
@@ -224,7 +265,7 @@ export async function bulkCreateQuizQuestionsAction(input: {
   published: boolean;
 }): Promise<QuizActionResult & { insertedCount?: number; parseErrors?: string[] }> {
   try {
-    const { supabase, user } = await requireAdmin();
+    const { supabase, user, actorName } = await requireAdmin();
     if (!isUuid(input.chapterId)) return { error: "Invalid chapter ID." };
 
     const parsed = parseBulkQuizText(input.rawText);
@@ -267,6 +308,18 @@ export async function bulkCreateQuizQuestionsAction(input: {
       return { error: error.message };
     }
 
+    await recordUserAuditLog({
+      userId: user.id,
+      userEmail: user.email,
+      userName: actorName,
+      role: "admin",
+      action: "create",
+      resourceType: "quiz_question",
+      resourceId: input.chapterId,
+      resourceTitle: `Bulk imported ${rows.length} MCQs`,
+      changes: { count: rows.length, published: Boolean(input.published) },
+    });
+
     revalidateQuizPaths(input.chapterId);
     const partialMsg =
       parsed.errors.length > 0
@@ -289,13 +342,24 @@ export async function toggleQuizQuestionPublishedAction(
   published: boolean
 ): Promise<QuizActionResult> {
   try {
-    const { supabase } = await requireAdmin();
+    const { supabase, user, actorName } = await requireAdmin();
     if (!isUuid(id)) return { error: "Invalid question ID." };
     const { error } = await supabase
       .from("quiz_questions")
       .update({ published })
       .eq("id", id);
     if (error) return { error: error.message };
+    await recordUserAuditLog({
+      userId: user.id,
+      userEmail: user.email,
+      userName: actorName,
+      role: "admin",
+      action: published ? "publish" : "unpublish",
+      resourceType: "quiz_question",
+      resourceId: id,
+      resourceTitle: "Quiz MCQ",
+      changes: { published: { old: !published, new: published } },
+    });
     revalidateQuizPaths(chapterId);
     return { ok: true, message: published ? "Published." : "Moved to draft." };
   } catch (err) {
@@ -308,10 +372,26 @@ export async function deleteQuizQuestionAction(
   chapterId: string
 ): Promise<QuizActionResult> {
   try {
-    const { supabase } = await requireAdmin();
+    const { supabase, user, actorName } = await requireAdmin();
     if (!isUuid(id)) return { error: "Invalid question ID." };
+    const { data: before } = await supabase
+      .from("quiz_questions")
+      .select("id, chapter_id, source, difficulty, marks, published")
+      .eq("id", id)
+      .maybeSingle();
     const { error } = await supabase.from("quiz_questions").delete().eq("id", id);
     if (error) return { error: error.message };
+    await recordUserAuditLog({
+      userId: user.id,
+      userEmail: user.email,
+      userName: actorName,
+      role: "admin",
+      action: "delete",
+      resourceType: "quiz_question",
+      resourceId: id,
+      resourceTitle: before?.source || "Quiz MCQ",
+      changes: before ? snapshotForDelete(before as unknown as Record<string, unknown>) : {},
+    });
     revalidateQuizPaths(chapterId);
     return { ok: true, message: "Quiz question deleted." };
   } catch (err) {

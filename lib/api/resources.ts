@@ -1,5 +1,12 @@
 import "server-only";
 import { isQuizDifficulty, normalizeQuizOptions } from "@/lib/quiz";
+import { computeFieldDiff, snapshotForCreate } from "@/lib/audit";
+import {
+  isFreshnessStatus,
+  normalizeAttemptLabel,
+  normalizeCoverageNote,
+  validateUpdateNotesArray,
+} from "@/lib/lectureNotes";
 import { sanitizeStudyHtml } from "@/lib/sanitizeStudyNote";
 import {
   isUpdateCategory,
@@ -48,6 +55,7 @@ export interface ListParams {
   chapterId: string;
   paperId: string;
   published: boolean | null;
+  freshnessStatus: string;
   includeBody: boolean;
   page: number;
   pageSize: number;
@@ -60,13 +68,14 @@ export function parseListParams(url: URL): ListParams {
   const paperId = (sp.get("paper_id") ?? "").trim();
   const pubRaw = sp.get("published");
   const published = pubRaw === "true" ? true : pubRaw === "false" ? false : null;
+  const freshnessStatus = (sp.get("freshness_status") ?? "").trim();
   const includeBody = sp.get("include_body") === "true" || sp.get("slim") === "false";
   const page = Math.max(1, Number.parseInt(sp.get("page") ?? "1", 10) || 1);
   const pageSize = Math.max(
     1,
     Math.min(100, Number.parseInt(sp.get("page_size") ?? "25", 10) || 25)
   );
-  return { search, chapterId, paperId, published, includeBody, page, pageSize };
+  return { search, chapterId, paperId, published, freshnessStatus, includeBody, page, pageSize };
 }
 
 function asStr(v: unknown): string {
@@ -92,6 +101,8 @@ export interface ApiResult {
   body: Record<string, unknown>;
   chapterIdForRevalidate?: string;
   auditTargetId?: string | null;
+  auditTitle?: string;
+  auditChanges?: Record<string, unknown>;
   auditSummary?: string;
 }
 
@@ -152,7 +163,7 @@ export async function listResource(
     questions: "id, chapter_id, source, attempt, sort_order, published, updated_at",
     formats: "id, chapter_id, title, summary, sort_order, published, updated_at",
     quiz_questions: "id, chapter_id, difficulty, marks, source, sort_order, published, updated_at",
-    lectures: "id, chapter_id, title, youtube_id, faculty, duration_minutes, start_seconds, end_seconds, sort_order, published, updated_at",
+    lectures: "id, chapter_id, title, youtube_id, faculty, duration_minutes, start_seconds, end_seconds, freshness_status, attempt_label, coverage_note, update_notes, sort_order, published, updated_at",
     updates: "id, slug, title, summary, category, course_tag, source_name, source_url, status, published_at, updated_at",
   };
 
@@ -174,6 +185,15 @@ export async function listResource(
   }
   if (resource === "chapters" && params.paperId && isUuid(params.paperId)) {
     q = q.eq("paper_id", params.paperId);
+  }
+  if (resource === "lectures" && params.freshnessStatus) {
+    if (!isFreshnessStatus(params.freshnessStatus)) {
+      return validationFail({
+        freshness_status:
+          "Must be one of: latest, mostly_latest, outdated_points, unknown.",
+      });
+    }
+    q = q.eq("freshness_status" as never, params.freshnessStatus);
   }
   if (resource !== "chapters" && resource !== "updates" && params.chapterId && isUuid(params.chapterId)) {
     q = q.eq("chapter_id" as never, params.chapterId);
@@ -559,6 +579,29 @@ export async function createResource(
   const sortOrder = asInt(body.sort_order) ?? 0;
   const published = asBool(body.published) ?? false;
 
+  let freshnessStatus: "latest" | "mostly_latest" | "outdated_points" | "unknown" = "unknown";
+  if (body.freshness_status !== undefined) {
+    if (!isFreshnessStatus(body.freshness_status)) {
+      fields.freshness_status =
+        "Must be one of: latest, mostly_latest, outdated_points, unknown.";
+    } else {
+      freshnessStatus = body.freshness_status;
+    }
+  }
+  const attemptLabel =
+    body.attempt_label !== undefined ? normalizeAttemptLabel(body.attempt_label) : null;
+  const coverageNote =
+    body.coverage_note !== undefined ? normalizeCoverageNote(body.coverage_note) : "";
+  let updateNotes: Database["public"]["Tables"]["lectures"]["Insert"]["update_notes"] = [];
+  if (body.update_notes !== undefined) {
+    const validatedNotes = validateUpdateNotesArray(body.update_notes);
+    if (!validatedNotes.ok) {
+      Object.assign(fields, validatedNotes.errors);
+    } else {
+      updateNotes = validatedNotes.notes as unknown as Database["public"]["Tables"]["lectures"]["Insert"]["update_notes"];
+    }
+  }
+
   if (title.length < 2 || title.length > 200) fields.title = "Title must be 2–200 characters.";
   if (!youtubeId) fields.youtube_url = "Valid YouTube URL or 11-char video ID is required.";
   if (startSeconds !== null && endSeconds !== null && endSeconds <= startSeconds) {
@@ -576,6 +619,10 @@ export async function createResource(
       duration_minutes: durationMinutes,
       start_seconds: startSeconds,
       end_seconds: endSeconds,
+      freshness_status: freshnessStatus,
+      attempt_label: attemptLabel,
+      coverage_note: coverageNote,
+      update_notes: updateNotes,
       sort_order: sortOrder,
       published,
     })
@@ -587,6 +634,8 @@ export async function createResource(
     body: { resource, item: data },
     chapterIdForRevalidate: chapterId,
     auditTargetId: data.id,
+    auditTitle: title,
+    auditChanges: snapshotForCreate(data as unknown as Record<string, unknown>),
     auditSummary: `Created lecture "${title}" (${published ? "published" : "draft"})`,
   };
 }
@@ -916,11 +965,46 @@ export async function patchResource(
   if (body.end_seconds !== undefined) patch.end_seconds = asInt(body.end_seconds) ?? null;
   if (body.sort_order !== undefined && asInt(body.sort_order) !== undefined) patch.sort_order = asInt(body.sort_order);
   if (body.published !== undefined && asBool(body.published) !== undefined) patch.published = asBool(body.published);
+  if (body.freshness_status !== undefined) {
+    if (!isFreshnessStatus(body.freshness_status)) {
+      fields.freshness_status =
+        "Must be one of: latest, mostly_latest, outdated_points, unknown.";
+    } else {
+      patch.freshness_status = body.freshness_status;
+    }
+  }
+  if (body.attempt_label !== undefined) {
+    patch.attempt_label =
+      body.attempt_label === null ? null : normalizeAttemptLabel(body.attempt_label);
+  }
+  if (body.coverage_note !== undefined) {
+    patch.coverage_note = normalizeCoverageNote(body.coverage_note);
+  }
+  if (body.update_notes !== undefined) {
+    const validatedNotes = validateUpdateNotesArray(body.update_notes);
+    if (!validatedNotes.ok) {
+      Object.assign(fields, validatedNotes.errors);
+    } else {
+      patch.update_notes = validatedNotes.notes as unknown as Database["public"]["Tables"]["lectures"]["Update"]["update_notes"];
+    }
+  }
   if (Object.keys(fields).length) return validationFail(fields);
   if (Object.keys(patch).length === 0) return validationFail({ body: "No valid fields to update." });
 
+  const { data: before } = await admin.from("lectures").select("*").eq("id", id).maybeSingle();
   const { data, error } = await admin.from("lectures").update(patch).eq("id", id).select("*").maybeSingle();
   if (error) return dbFail(error);
   if (!data) return { status: 404, body: { error: { code: "not_found", message: "Lecture not found." } } };
-  return { status: 200, body: { resource, item: data }, chapterIdForRevalidate: data.chapter_id, auditTargetId: data.id, auditSummary: `Updated lecture "${data.title}"` };
+  return {
+    status: 200,
+    body: { resource, item: data },
+    chapterIdForRevalidate: data.chapter_id,
+    auditTargetId: data.id,
+    auditTitle: data.title,
+    auditChanges: computeFieldDiff(
+      before as unknown as Record<string, unknown> | null,
+      data as unknown as Record<string, unknown>
+    ),
+    auditSummary: `Updated lecture "${data.title}"`,
+  };
 }

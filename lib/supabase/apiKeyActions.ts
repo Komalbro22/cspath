@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "./server";
+import { recordUserAuditLog } from "./audit";
 import { generateApiKey, normalizeScopes } from "@/lib/api/scopes";
 import { isUuid } from "@/lib/validation";
 
@@ -22,7 +23,12 @@ async function requireAdmin() {
     throw new Error("Admin access required.");
   }
 
-  return { supabase, user, adminLabel: profile.full_name || user.email || "Admin" };
+  return {
+    supabase,
+    user,
+    adminName: profile.full_name || user.email || "Admin",
+    adminLabel: profile.full_name || user.email || "Admin",
+  };
 }
 
 export async function createApiKeyAction(input: {
@@ -35,7 +41,7 @@ export async function createApiKeyAction(input: {
   keyPrefix?: string;
 }> {
   try {
-    const { supabase, user, adminLabel } = await requireAdmin();
+    const { supabase, user, adminName, adminLabel } = await requireAdmin();
     const name = input.name.trim();
     if (name.length < 2 || name.length > 80) {
       return { error: "Key name must be between 2 and 80 characters." };
@@ -77,7 +83,20 @@ export async function createApiKeyAction(input: {
       metadata: { scopes },
     });
 
+    await recordUserAuditLog({
+      userId: user.id,
+      userEmail: user.email,
+      userName: adminName,
+      role: "admin",
+      action: "create",
+      resourceType: "api_key",
+      resourceId: data.id,
+      resourceTitle: name,
+      changes: { name, key_prefix: keyPrefix, scopes },
+    });
+
     revalidatePath("/admin/api-keys");
+    revalidatePath("/admin/audit");
     return { ok: true, rawKey, keyPrefix };
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Could not create API key." };
@@ -89,7 +108,7 @@ export async function revokeApiKeyAction(
   name: string
 ): Promise<{ ok?: boolean; error?: string; message?: string }> {
   try {
-    const { supabase, user, adminLabel } = await requireAdmin();
+    const { supabase, user, adminName, adminLabel } = await requireAdmin();
     if (!isUuid(id)) return { error: "Invalid API key ID." };
 
     const { error } = await supabase
@@ -109,7 +128,20 @@ export async function revokeApiKeyAction(
       metadata: {},
     });
 
+    await recordUserAuditLog({
+      userId: user.id,
+      userEmail: user.email,
+      userName: adminName,
+      role: "admin",
+      action: "delete",
+      resourceType: "api_key",
+      resourceId: id,
+      resourceTitle: name,
+      changes: { status: { old: "active", new: "revoked" } },
+    });
+
     revalidatePath("/admin/api-keys");
+    revalidatePath("/admin/audit");
     return { ok: true, message: "API key revoked." };
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Could not revoke API key." };

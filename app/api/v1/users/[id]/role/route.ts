@@ -73,7 +73,8 @@ export async function PATCH(
     "user",
     id,
     `Changed role for ${existing.full_name || id} from ${existing.role} to ${newRole}`,
-    { old_role: existing.role, new_role: newRole, reason: reason || null }
+    { old_role: existing.role, new_role: newRole, reason: reason || null },
+    { request, auditAction: "role_change", resourceTitle: existing.full_name || id }
   );
 
   return NextResponse.json({ ok: true, user: updated });

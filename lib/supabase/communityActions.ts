@@ -2,6 +2,7 @@
 
 import { revalidatePath, revalidateTag } from "next/cache";
 import { createClient } from "./server";
+import { recordUserAuditLog } from "./audit";
 import { PUBLIC_CACHE_TAG } from "./publicCache";
 import { isUuid, parseYouTubeId } from "@/lib/validation";
 import { sanitizePlainText } from "@/lib/contributions";
@@ -19,7 +20,7 @@ async function requireModeratorOrAdmin() {
 
   const { data: profile, error } = await supabase
     .from("profiles")
-    .select("role, is_blocked")
+    .select("role, is_blocked, full_name")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -32,7 +33,12 @@ async function requireModeratorOrAdmin() {
     throw new Error("Moderator or admin access required.");
   }
 
-  return { supabase, user };
+  return {
+    supabase,
+    user,
+    actorName: profile.full_name || user.email || "Moderator",
+    actorRole: profile.role,
+  };
 }
 
 export async function reviewSubmissionAction(
@@ -41,8 +47,14 @@ export async function reviewSubmissionAction(
   reason = ""
 ): Promise<ActionResult> {
   try {
-    const { supabase } = await requireModeratorOrAdmin();
+    const { supabase, user, actorName, actorRole } = await requireModeratorOrAdmin();
     if (!isUuid(submissionId)) return { error: "Invalid submission ID." };
+
+    const { data: sub } = await supabase
+      .from("submissions")
+      .select("title, kind, status")
+      .eq("id", submissionId)
+      .maybeSingle();
 
     const { error } = await supabase.rpc("admin_review_submission", {
       p_submission_id: submissionId,
@@ -52,6 +64,22 @@ export async function reviewSubmissionAction(
 
     if (error) return { error: error.message };
 
+    await recordUserAuditLog({
+      userId: user.id,
+      userEmail: user.email,
+      userName: actorName,
+      role: actorRole,
+      action: decision === "approve" ? "approve" : "reject",
+      resourceType: "submission",
+      resourceId: submissionId,
+      resourceTitle: sub?.title || submissionId,
+      changes: {
+        status: { old: sub?.status ?? null, new: decision === "approve" ? "approved" : "rejected" },
+        ...(sub?.kind ? { kind: sub.kind } : {}),
+        ...(reason.trim() ? { reason: reason.trim().slice(0, 400) } : {}),
+      },
+    });
+
     revalidateTag(PUBLIC_CACHE_TAG, { expire: 0 });
     revalidatePath("/");
     revalidatePath("/contributors");
@@ -59,6 +87,7 @@ export async function reviewSubmissionAction(
     revalidatePath("/admin");
     revalidatePath("/admin/submissions");
     revalidatePath("/admin/logs");
+    revalidatePath("/admin/audit");
     revalidatePath("/admin/analytics");
     revalidatePath("/contribute");
     return {
@@ -82,8 +111,14 @@ export async function resolveReportAction(
   helpfulReport = false
 ): Promise<ActionResult> {
   try {
-    const { supabase } = await requireModeratorOrAdmin();
+    const { supabase, user, actorName, actorRole } = await requireModeratorOrAdmin();
     if (!isUuid(reportId)) return { error: "Invalid report ID." };
+
+    const { data: rep } = await supabase
+      .from("reports")
+      .select("item_type, item_id, kind, status")
+      .eq("id", reportId)
+      .maybeSingle();
 
     const { error } = await supabase.rpc("admin_resolve_report", {
       p_report_id: reportId,
@@ -94,6 +129,25 @@ export async function resolveReportAction(
 
     if (error) return { error: error.message };
 
+    await recordUserAuditLog({
+      userId: user.id,
+      userEmail: user.email,
+      userName: actorName,
+      role: actorRole,
+      action: resolution === "keep" ? "approve" : "reject",
+      resourceType: "report",
+      resourceId: reportId,
+      resourceTitle: rep ? `${rep.kind} report (${rep.item_type})` : reportId,
+      changes: {
+        status: {
+          old: rep?.status ?? "open",
+          new: resolution === "keep" ? "resolved_kept" : "resolved_removed",
+        },
+        ...(helpfulReport ? { helpful_report: true } : {}),
+        ...(note.trim() ? { note: note.trim().slice(0, 400) } : {}),
+      },
+    });
+
     revalidateTag(PUBLIC_CACHE_TAG, { expire: 0 });
     revalidatePath("/");
     revalidatePath("/contributors");
@@ -101,6 +155,7 @@ export async function resolveReportAction(
     revalidatePath("/admin/reports");
     revalidatePath("/admin/submissions");
     revalidatePath("/admin/logs");
+    revalidatePath("/admin/audit");
     return {
       ok: true,
       message:
