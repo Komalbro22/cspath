@@ -1,7 +1,17 @@
 "use client";
 
 import { useState } from "react";
+import { Plus, Trash2 } from "lucide-react";
 import { AdminActionForm } from "@/components/AdminActionForm";
+import {
+  MAX_UPDATE_NOTES,
+  UPDATE_NOTE_TYPES,
+  UPDATE_NOTE_TYPE_META,
+  parseStoredUpdateNotes,
+  type FreshnessStatus,
+  type LectureUpdateNote,
+  type UpdateNoteType,
+} from "@/lib/lectureNotes";
 import type { ActionResult } from "@/lib/supabase/adminActions";
 import type { LectureRow } from "@/lib/supabase/types";
 import {
@@ -39,6 +49,18 @@ export function LectureForm({
   const [durationInput, setDurationInput] = useState(
     existingLecture?.duration_minutes ? String(existingLecture.duration_minutes) : ""
   );
+  const [freshness, setFreshness] = useState<FreshnessStatus>(
+    existingLecture?.freshness_status ?? "unknown"
+  );
+  const [attemptLabel, setAttemptLabel] = useState(
+    existingLecture?.attempt_label ?? ""
+  );
+  const [coverageNote, setCoverageNote] = useState(
+    existingLecture?.coverage_note ?? ""
+  );
+  const [updateNotes, setUpdateNotes] = useState<LectureUpdateNote[]>(() =>
+    parseStoredUpdateNotes(existingLecture?.update_notes)
+  );
 
   const videoId = parseYouTubeId(urlInput);
   const parsedStart = startInput.trim() ? parseTimestampToSeconds(startInput) : null;
@@ -58,7 +80,6 @@ export function LectureForm({
 
   const handleUrlChange = (nextUrl: string) => {
     setUrlInput(nextUrl);
-    // Auto-fill Start time from &t= or ?start= when pasting a timestamped YouTube link.
     if (!startInput.trim()) {
       const autoStart = parseYouTubeStartSeconds(nextUrl);
       if (autoStart !== null && autoStart > 0) {
@@ -85,6 +106,46 @@ export function LectureForm({
     }
   };
 
+  const addNoteRow = () => {
+    if (updateNotes.length >= MAX_UPDATE_NOTES) return;
+    setUpdateNotes((prev) => [
+      ...prev,
+      { type: "point_changed", title: "", detail: "" },
+    ]);
+  };
+
+  const updateNoteField = (
+    idx: number,
+    field: keyof LectureUpdateNote,
+    value: string
+  ) => {
+    setUpdateNotes((prev) =>
+      prev.map((row, i) => {
+        if (i !== idx) return row;
+        if (field === "type") {
+          return { ...row, type: value as UpdateNoteType };
+        }
+        return { ...row, [field]: value };
+      })
+    );
+  };
+
+  const removeNoteRow = (idx: number) => {
+    setUpdateNotes((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  // Strip completely blank newly added rows before serializing.
+  const cleanedNotes = updateNotes
+    .filter((n) => n.title.trim() || n.detail.trim())
+    .map((n) => ({
+      type: n.type,
+      title: n.title.trim(),
+      detail: n.detail.trim(),
+      ...(n.effective_from?.trim() ? { effective_from: n.effective_from.trim() } : {}),
+      ...(n.source_name?.trim() ? { source_name: n.source_name.trim() } : {}),
+      ...(n.source_url?.trim() ? { source_url: n.source_url.trim() } : {}),
+    }));
+
   return (
     <AdminActionForm
       action={action}
@@ -96,11 +157,16 @@ export function LectureForm({
           setStartInput("");
           setEndInput("");
           setDurationInput("");
+          setFreshness("unknown");
+          setAttemptLabel("");
+          setCoverageNote("");
+          setUpdateNotes([]);
         }
       }}
     >
       <input type="hidden" name="chapter_id" value={chapterId} />
       {existingLecture && <input type="hidden" name="id" value={existingLecture.id} />}
+      <input type="hidden" name="update_notes_json" value={JSON.stringify(cleanedNotes)} />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <input
@@ -169,11 +235,140 @@ export function LectureForm({
         </p>
       )}
 
-      <p className="text-[11px] text-ink-muted">
-        Leave Duration blank to auto-calculate from Start/End times — or, if End
-        is blank, CS Path auto-detects the remaining video length from YouTube on
-        save.
-      </p>
+      {/* Freshness & Coverage metadata */}
+      <div className="grid gap-3 rounded-2xl border border-border bg-bg p-3.5 sm:grid-cols-3">
+        <label className="space-y-1 text-xs font-semibold text-ink-muted">
+          <span>Freshness status</span>
+          <select
+            name="freshness_status"
+            value={freshness}
+            onChange={(e) => setFreshness(e.target.value as FreshnessStatus)}
+            className="h-10 w-full rounded-xl border border-border-strong bg-surface px-3 text-sm font-normal text-ink"
+          >
+            <option value="unknown">Freshness not checked</option>
+            <option value="latest">✓ Latest (fully updated)</option>
+            <option value="mostly_latest">Mostly latest (minor changes)</option>
+            <option value="outdated_points">⚠ Some points changed</option>
+          </select>
+        </label>
+        <label className="space-y-1 text-xs font-semibold text-ink-muted">
+          <span>Attempt label (optional)</span>
+          <input
+            name="attempt_label"
+            value={attemptLabel}
+            onChange={(e) => setAttemptLabel(e.target.value)}
+            placeholder="e.g. Dec 2026, June 2027"
+            maxLength={60}
+            className="h-10 w-full rounded-xl border border-border-strong bg-surface px-3 text-sm font-normal text-ink"
+          />
+        </label>
+        <label className="space-y-1 text-xs font-semibold text-ink-muted sm:col-span-3">
+          <span>Coverage note (1 line — helps compare 2+ videos in the same chapter)</span>
+          <input
+            name="coverage_note"
+            value={coverageNote}
+            onChange={(e) => setCoverageNote(e.target.value)}
+            placeholder="e.g. Short revision only — examples not covered"
+            maxLength={240}
+            className="h-10 w-full rounded-xl border border-border-strong bg-surface px-3 text-sm font-normal text-ink"
+          />
+        </label>
+      </div>
+
+      {/* Repeatable Update Notes editor */}
+      <div className="space-y-3 rounded-2xl border border-border bg-bg p-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-xs font-bold text-ink">
+              Update notes &amp; missing points ({updateNotes.length}/{MAX_UPDATE_NOTES})
+            </p>
+            <p className="text-[11px] text-ink-muted">
+              Flag provisions added/removed, amendments, or topics not covered in this recording.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={addNoteRow}
+            disabled={updateNotes.length >= MAX_UPDATE_NOTES}
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-border-strong bg-surface px-2.5 text-xs font-semibold text-ink hover:bg-surface-muted disabled:opacity-50 cursor-pointer"
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            Add update note
+          </button>
+        </div>
+
+        {updateNotes.length > 0 && (
+          <div className="space-y-3">
+            {updateNotes.map((note, idx) => (
+              <div
+                key={idx}
+                className="space-y-2 rounded-xl border border-border bg-surface p-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <select
+                    aria-label={`Update note ${idx + 1} type`}
+                    value={note.type}
+                    onChange={(e) => updateNoteField(idx, "type", e.target.value)}
+                    className="h-9 rounded-lg border border-border-strong bg-bg px-2.5 text-xs text-ink"
+                  >
+                    {UPDATE_NOTE_TYPES.map((t) => (
+                      <option key={t} value={t}>
+                        {UPDATE_NOTE_TYPE_META[t].icon} {UPDATE_NOTE_TYPE_META[t].shortLabel}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => removeNoteRow(idx)}
+                    className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-danger hover:bg-danger-soft cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Remove
+                  </button>
+                </div>
+
+                <input
+                  value={note.title}
+                  onChange={(e) => updateNoteField(idx, "title", e.target.value)}
+                  placeholder="Short heading (e.g. Limit increased under Rule 4)"
+                  maxLength={160}
+                  className="h-9 w-full rounded-lg border border-border-strong bg-bg px-3 text-xs text-ink"
+                />
+                <textarea
+                  value={note.detail}
+                  onChange={(e) => updateNoteField(idx, "detail", e.target.value)}
+                  placeholder="What changed / missing (old vs new where helpful)"
+                  maxLength={1000}
+                  rows={2}
+                  className="w-full rounded-lg border border-border-strong bg-bg px-3 py-2 text-xs text-ink"
+                />
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <input
+                    value={note.effective_from ?? ""}
+                    onChange={(e) => updateNoteField(idx, "effective_from", e.target.value)}
+                    placeholder="Effective from (optional)"
+                    maxLength={100}
+                    className="h-9 rounded-lg border border-border-strong bg-bg px-2.5 text-xs text-ink"
+                  />
+                  <input
+                    value={note.source_name ?? ""}
+                    onChange={(e) => updateNoteField(idx, "source_name", e.target.value)}
+                    placeholder="Source name (optional)"
+                    maxLength={140}
+                    className="h-9 rounded-lg border border-border-strong bg-bg px-2.5 text-xs text-ink"
+                  />
+                  <input
+                    value={note.source_url ?? ""}
+                    onChange={(e) => updateNoteField(idx, "source_url", e.target.value)}
+                    placeholder="https://official-source (optional)"
+                    className="h-9 rounded-lg border border-border-strong bg-bg px-2.5 text-xs text-ink"
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* Live YouTube preview */}
       {urlInput.trim().length > 0 && (

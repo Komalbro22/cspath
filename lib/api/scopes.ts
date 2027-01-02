@@ -16,6 +16,8 @@ export const API_SCOPES = [
   "quiz_questions:write",
   "lectures:read",
   "lectures:write",
+  "lectures:freshness",
+  "lectures:update_notes",
   "updates:read",
   "updates:write",
   "submissions:read",
@@ -25,6 +27,7 @@ export const API_SCOPES = [
   "contributors:read",
   "contributors:write",
   "roles:write",
+  "audit:read",
   "analytics:read",
   "admin:*",
 ] as const;

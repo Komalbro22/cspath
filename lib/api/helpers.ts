@@ -2,6 +2,13 @@ import "server-only";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { NextResponse, type NextRequest } from "next/server";
 import { PUBLIC_CACHE_TAG } from "@/lib/supabase/publicCache";
+import { recordApiAuditLog } from "@/lib/supabase/audit";
+import {
+  isAuditAction,
+  isAuditResourceType,
+  type AuditAction,
+  type AuditResourceType,
+} from "@/lib/audit";
 import type { Json } from "@/lib/supabase/types";
 import type { AuthenticatedApiKey } from "./auth";
 import { sha256Hex, stableJsonStringify } from "./scopes";
@@ -38,10 +45,30 @@ export function revalidateContentCaches(chapterId?: string) {
   revalidatePath("/contributors");
   revalidatePath("/admin/submissions");
   revalidatePath("/admin/reports");
+  revalidatePath("/admin/audit");
   revalidatePath("/sitemap.xml");
   if (chapterId) {
     revalidatePath(`/admin/chapters/${chapterId}`);
   }
+}
+
+function mapLegacyAction(raw: string): AuditAction {
+  const lower = raw.toLowerCase();
+  if (lower.endsWith(".create")) return "create";
+  if (lower.endsWith(".update")) return "update";
+  if (lower.endsWith(".delete")) return "delete";
+  if (lower.endsWith(".approve")) return "approve";
+  if (lower.endsWith(".reject")) return "reject";
+  if (lower.endsWith(".keep")) return "approve";
+  if (lower.endsWith(".remove")) return "reject";
+  if (lower.endsWith(".set_role")) return "role_change";
+  if (isAuditAction(lower)) return lower;
+  return "other";
+}
+
+function mapLegacyResourceType(raw: string): AuditResourceType {
+  if (isAuditResourceType(raw)) return raw;
+  return "chapter";
 }
 
 export async function logApiAudit(
@@ -51,7 +78,13 @@ export async function logApiAudit(
   targetType: string,
   targetId: string | null,
   summary: string,
-  metadata: Json = {}
+  metadata: Json = {},
+  options?: {
+    request?: NextRequest;
+    auditAction?: AuditAction;
+    resourceTitle?: string | null;
+    changes?: Record<string, unknown>;
+  }
 ) {
   try {
     await admin.from("admin_logs").insert({
@@ -64,8 +97,23 @@ export async function logApiAudit(
       metadata,
     });
   } catch {
-    // Best-effort audit logging — never fail write after DB commit.
+    // Best-effort legacy audit log.
   }
+
+  const metaObj =
+    metadata && typeof metadata === "object" && !Array.isArray(metadata)
+      ? (metadata as Record<string, unknown>)
+      : {};
+
+  await recordApiAuditLog({
+    key,
+    action: options?.auditAction ?? mapLegacyAction(action),
+    resourceType: mapLegacyResourceType(targetType),
+    resourceId: targetId,
+    resourceTitle: options?.resourceTitle ?? summary,
+    changes: options?.changes ?? metaObj,
+    request: options?.request,
+  });
 }
 
 export async function parseJsonBody(

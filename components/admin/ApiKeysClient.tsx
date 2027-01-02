@@ -30,11 +30,14 @@ const MUSE_FULL_PRESET: ApiScope[] = [
   "formats:write",
   "quiz_questions:write",
   "lectures:write",
+  "lectures:freshness",
+  "lectures:update_notes",
   "updates:write",
   "submissions:write",
   "reports:write",
   "contributors:write",
   "roles:write",
+  "audit:read",
   "analytics:read",
 ];
 
@@ -64,6 +67,7 @@ const ANALYST_PRESET: ApiScope[] = [
   "submissions:read",
   "reports:read",
   "contributors:read",
+  "audit:read",
   "analytics:read",
 ];
 

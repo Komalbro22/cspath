@@ -115,7 +115,8 @@ export async function POST(request: NextRequest) {
       "contributor_points",
       data.id,
       `${points > 0 ? "+" : ""}${points} pts (${reason}) for user ${userId}`,
-      { user_id: userId, points, reason, ref_id: refId }
+      { user_id: userId, points, reason, ref_id: refId },
+      { request, resourceTitle: `${points > 0 ? "+" : ""}${points} pts (${reason})` }
     );
 
     return { status: 201, body: { resource: "contributor_points", item: data } };

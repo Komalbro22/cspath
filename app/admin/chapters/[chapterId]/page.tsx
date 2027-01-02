@@ -19,6 +19,7 @@ import {
 } from "@/components/admin/AdminPrimitives";
 import { LectureForm } from "@/components/admin/LectureForm";
 import { formatBytes } from "@/lib/format";
+import { getFreshnessBadgeMeta, parseStoredUpdateNotes } from "@/lib/lectureNotes";
 import { normalizeQuizOptions } from "@/lib/quiz";
 import { formatSecondsToTimestamp } from "@/lib/validation";
 import {
@@ -289,6 +290,24 @@ export default async function AdminChapterContentPage({
                             ? ` · Clip ${lec.start_seconds ? formatSecondsToTimestamp(lec.start_seconds) : "0:00"}–${lec.end_seconds ? formatSecondsToTimestamp(lec.end_seconds) : "End"}`
                             : ""}
                         </p>
+                        {(() => {
+                          const badge = getFreshnessBadgeMeta(lec.freshness_status, lec.attempt_label);
+                          const count = parseStoredUpdateNotes(lec.update_notes).length;
+                          return (
+                            <p className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]">
+                              <span
+                                className={`inline-flex items-center rounded-full border px-2 py-0.5 font-semibold ${badge.className}`}
+                              >
+                                {badge.label}
+                              </span>
+                              {count > 0 && (
+                                <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+                                  {count} update {count === 1 ? "note" : "notes"}
+                                </span>
+                              )}
+                            </p>
+                          );
+                        })()}
                       </div>
                     </div>
 

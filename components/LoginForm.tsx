@@ -151,6 +151,7 @@ export function LoginForm({
           return;
         }
         if (data.user) {
+          fetch("/api/auth/audit-login", { method: "POST" }).catch(() => {});
           await redirectAfterAuth(supabase, data.user.id);
           return;
         }
